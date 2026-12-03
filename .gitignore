@@ -9,4 +9,11 @@ credentials.json
 node_modules/
 __pycache__/
 venv/
+.venv/
 .DS_Store
+
+# SQLite 本機資料庫
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
