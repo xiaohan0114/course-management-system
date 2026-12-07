@@ -39,8 +39,7 @@ def init_users():
 
         # 建立 users 資料表
         cursor.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-
+           CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
 
                 username TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -60,8 +59,10 @@ def init_users():
                 updated_at TIMESTAMP NOT NULL
                     DEFAULT CURRENT_TIMESTAMP,
 
-                last_login TIMESTAMP
+                last_login TIMESTAMP,
 
+                session_version INTEGER NOT NULL DEFAULT 1
+                    CHECK (session_version >= 1)
             )
         """)
 

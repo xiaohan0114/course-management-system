@@ -1,3 +1,8 @@
+# ==========================================
+# 北護課程查詢系統
+# 使用者帳號與身分驗證 API
+# STEP 10-13：修改密碼 API
+# ==========================================
 
 import re
 import sqlite3
@@ -15,7 +20,7 @@ from auth_utils import (
 
 
 # ==========================================
-# 1. 建立 Auth Blueprint
+# 1. Blueprint 設定
 # ==========================================
 
 auth_bp = Blueprint(
@@ -26,20 +31,19 @@ auth_bp = Blueprint(
 
 
 # ==========================================
-# 2. 常數設定
+# 2. 使用者資料格式限制
 # ==========================================
 
 MAX_USERNAME_LENGTH = 50
-
 MAX_NAME_LENGTH = 50
-
 MAX_EMAIL_LENGTH = 254
-
 MAX_LOGIN_PASSWORD_LENGTH = 128
 
 
-# 模擬密碼雜湊
-# 降低帳號存在與否的回應時間差異
+# ==========================================
+# 3. Dummy Password Hash
+# 降低帳號存在與否造成的驗證時間差異
+# ==========================================
 
 DUMMY_PASSWORD_HASH = generate_password_hash(
     "DummyLoginPassword!",
@@ -49,7 +53,7 @@ DUMMY_PASSWORD_HASH = generate_password_hash(
 
 
 # ==========================================
-# 3. 帳號格式驗證
+# 4. 帳號格式驗證
 # ==========================================
 
 def validate_username(username):
@@ -63,14 +67,17 @@ def validate_username(username):
     if len(username) > MAX_USERNAME_LENGTH:
         return False, "帳號不得超過 50 個字元"
 
-    if not re.fullmatch(r"[A-Za-z0-9_]+", username):
+    if not re.fullmatch(
+        r"[A-Za-z0-9_]+",
+        username
+    ):
         return False, "帳號僅允許英文字母、數字及底線"
 
     return True, "帳號格式正確"
 
 
 # ==========================================
-# 4. 姓名格式驗證
+# 5. 姓名格式驗證
 # ==========================================
 
 def validate_name(name):
@@ -88,7 +95,7 @@ def validate_name(name):
 
 
 # ==========================================
-# 5. 電子郵件格式驗證
+# 6. 電子郵件格式驗證
 # ==========================================
 
 def validate_email(email):
@@ -112,40 +119,38 @@ def validate_email(email):
 
 
 # ==========================================
-# 6. 註冊 API
+# 7. 使用者註冊 API
 # POST /api/auth/register
 # ==========================================
 
 @auth_bp.route("/register", methods=["POST"])
 def register():
 
-    # 1. 確認請求格式為 JSON
+    # 7-1. 確認 JSON 格式
 
     if not request.is_json:
+
         return jsonify({
             "success": False,
             "message": "請使用 JSON 格式傳送資料"
         }), 415
 
-    # 2. 取得 JSON 資料
-
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict):
+
         return jsonify({
             "success": False,
             "message": "無效的 JSON 資料"
         }), 400
 
-    # 3. 取得註冊資料
+    # 7-2. 取得註冊資料
 
     username = data.get("username")
     name = data.get("name")
     email = data.get("email")
     password = data.get("password")
     confirm_password = data.get("confirm_password")
-
-    # 4. 檢查必要欄位
 
     required_fields = {
         "username": username,
@@ -155,31 +160,31 @@ def register():
         "confirm_password": confirm_password
     }
 
+    # 7-3. 驗證必要欄位及型態
+
     for field, value in required_fields.items():
 
         if value is None:
+
             return jsonify({
                 "success": False,
                 "message": f"缺少必要欄位：{field}"
             }), 400
 
         if not isinstance(value, str):
+
             return jsonify({
                 "success": False,
                 "message": f"{field} 格式錯誤"
             }), 400
 
-    # 5. 整理輸入資料
+    # 7-4. 整理輸入資料
 
     username = username.strip()
-
     name = name.strip()
-
     email = email.strip().lower()
 
-    # 密碼不得自動移除前後空白
-
-    # 6. 驗證各欄位格式
+    # 7-5. 驗證資料格式
 
     validators = [
         (validate_username, username),
@@ -193,64 +198,60 @@ def register():
         is_valid, message = validator(value)
 
         if not is_valid:
+
             return jsonify({
                 "success": False,
                 "message": message
             }), 400
 
-    # 7. 確認兩次密碼是否一致
+    # 7-6. 確認兩次密碼一致
 
     if password != confirm_password:
+
         return jsonify({
             "success": False,
             "message": "兩次輸入的密碼不一致"
         }), 400
 
-    # 8. 取得資料庫連線
+    # 7-7. 連線至資料庫
 
     db = get_db()
 
     try:
 
-        # 9. 檢查帳號是否已存在
+        # 7-8. 檢查帳號是否重複
 
         existing_username = db.execute(
-            """
-            SELECT id
-            FROM users
-            WHERE username = ?
-            """,
+            "SELECT id FROM users WHERE username = ?",
             (username,)
         ).fetchone()
 
         if existing_username:
+
             return jsonify({
                 "success": False,
                 "message": "此帳號已被使用"
             }), 409
 
-        # 10. 檢查電子郵件是否已存在
+        # 7-9. 檢查電子郵件是否重複
 
         existing_email = db.execute(
-            """
-            SELECT id
-            FROM users
-            WHERE email = ?
-            """,
+            "SELECT id FROM users WHERE email = ?",
             (email,)
         ).fetchone()
 
         if existing_email:
+
             return jsonify({
                 "success": False,
                 "message": "此電子郵件已被註冊"
             }), 409
 
-        # 11. 產生密碼雜湊
+        # 7-10. 產生密碼雜湊
 
         password_hash = hash_password(password)
 
-        # 12. 新增使用者資料
+        # 7-11. 新增使用者
 
         cursor = db.execute(
             """
@@ -274,11 +275,9 @@ def register():
 
         user_id = cursor.lastrowid
 
-        # 13. 提交資料庫交易
-
         db.commit()
 
-        # 14. 回傳註冊成功結果
+        # 7-12. 回傳註冊成功
 
         return jsonify({
             "success": True,
@@ -312,96 +311,97 @@ def register():
 
 
 # ==========================================
-# 7. 登入 API
+# 8. 使用者登入 API
 # POST /api/auth/login
 # ==========================================
 
 @auth_bp.route("/login", methods=["POST"])
 def login():
 
-    # 1. 確認請求格式為 JSON
+    # 8-1. 確認 JSON 格式
 
     if not request.is_json:
+
         return jsonify({
             "success": False,
             "message": "請使用 JSON 格式傳送資料"
         }), 415
 
-    # 2. 取得 JSON 資料
-
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict):
+
         return jsonify({
             "success": False,
             "message": "無效的 JSON 資料"
         }), 400
 
-    # 3. 取得登入資料
+    # 8-2. 取得登入資料
 
     username = data.get("username")
     password = data.get("password")
-
-    # 4. 檢查必要欄位
 
     required_fields = {
         "username": username,
         "password": password
     }
 
+    # 8-3. 驗證必要欄位
+
     for field, value in required_fields.items():
 
         if value is None:
+
             return jsonify({
                 "success": False,
                 "message": f"缺少必要欄位：{field}"
             }), 400
 
         if not isinstance(value, str):
+
             return jsonify({
                 "success": False,
                 "message": f"{field} 格式錯誤"
             }), 400
 
-    # 5. 移除帳號前後空白
+    # 8-4. 驗證帳號格式
 
     username = username.strip()
-
-    # 密碼不可使用 strip() 修改原始內容
-
-    # 6. 驗證帳號格式
 
     is_valid, message = validate_username(username)
 
     if not is_valid:
+
         return jsonify({
             "success": False,
             "message": message
         }), 400
 
-    # 7. 檢查密碼是否為空白
+    # 8-5. 驗證密碼基本格式
 
     if not password.strip():
+
         return jsonify({
             "success": False,
             "message": "密碼不得為空白"
         }), 400
 
-    # 8. 檢查密碼長度
-
     if len(password) > MAX_LOGIN_PASSWORD_LENGTH:
+
         return jsonify({
             "success": False,
             "message": "密碼不得超過 128 個字元"
         }), 400
 
-    # 9. 取得資料庫連線
-
-    db = get_db()
+    db = None
 
     try:
 
-        # 10. 查詢使用者資料
+        # 8-6. 連線至資料庫
+
+        db = get_db()
+
+        # 8-7. 查詢使用者資料
 
         user = db.execute(
             """
@@ -411,14 +411,15 @@ def login():
                 password_hash,
                 name,
                 email,
-                is_active
+                is_active,
+                session_version
             FROM users
             WHERE username = ?
             """,
             (username,)
         ).fetchone()
 
-        # 11. 選擇需要驗證的密碼雜湊
+        # 8-8. 驗證密碼雜湊
 
         password_hash = (
             user["password_hash"]
@@ -426,53 +427,82 @@ def login():
             else DUMMY_PASSWORD_HASH
         )
 
-        # 12. 驗證密碼
-
         password_correct = verify_password(
             password_hash,
             password
         )
 
-        # 13. 統一處理登入失敗
+        # 8-9. 確認帳號及密碼
 
         if (
             user is None
             or not password_correct
             or user["is_active"] != 1
         ):
+
             return jsonify({
                 "success": False,
                 "message": "帳號或密碼錯誤"
             }), 401
 
-        # 14. 更新最後登入時間
+        # 8-10. 驗證 Session Version
 
-        db.execute(
+        session_version = user["session_version"]
+
+        if (
+            type(session_version) is not int
+            or session_version < 1
+        ):
+
+            return jsonify({
+                "success": False,
+                "message": "登入失敗，帳號狀態異常"
+            }), 500
+
+        # 8-11. 更新最後登入時間
+
+        cursor = db.execute(
             """
             UPDATE users
             SET last_login = CURRENT_TIMESTAMP
             WHERE id = ?
+              AND password_hash = ?
+              AND session_version = ?
+              AND is_active = 1
             """,
-            (user["id"],)
+            (
+                user["id"],
+                user["password_hash"],
+                session_version
+            )
         )
+
+        # 8-12. 確認帳號狀態未改變
+
+        if cursor.rowcount != 1:
+
+            db.rollback()
+
+            return jsonify({
+                "success": False,
+                "message": "帳號或密碼錯誤"
+            }), 401
 
         db.commit()
 
-        # 15. 清除原有 Session 資料
+        # 8-13. 清除原有 Session
 
         session.clear()
 
-        # 16. 建立新的登入狀態
+        # 8-14. 建立新的 Session
 
         session["user_id"] = user["id"]
-
-        # 套用 config.py 設定的 2 小時有效期限
-
+        session["session_version"] = session_version
         session.permanent = True
 
-        # 17. 回傳登入成功結果
+        # 8-15. 回傳登入成功
 
-        return jsonify({
+        response = jsonify({
             "success": True,
             "message": "登入成功",
             "data": {
@@ -482,30 +512,32 @@ def login():
                 "email": user["email"],
                 "is_active": bool(user["is_active"])
             }
-        }), 200
+        })
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return response, 200
 
     except sqlite3.Error:
 
-        db.rollback()
+        if db is not None:
+            db.rollback()
 
         return jsonify({
             "success": False,
             "message": "登入失敗，資料庫發生錯誤"
         }), 500
 
+
 # ==========================================
-# 8. 登出 API
+# 9. 使用者登出 API
 # POST /api/auth/logout
 # ==========================================
 
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
 
-    # 1. 清除所有 Session 登入資料
-
     session.clear()
-
-    # 2. 回傳登出成功結果
 
     return jsonify({
         "success": True,
@@ -514,31 +546,53 @@ def logout():
 
 
 # ==========================================
-# 9. 個人資料 API
+# 10. 取得個人資料 API
 # GET /api/auth/me
 # ==========================================
 
 @auth_bp.route("/me", methods=["GET"])
 def get_profile():
 
-    # 1. 從 Session 取得使用者 ID
+    # 10-1. 取得 Session 資料
 
     user_id = session.get("user_id")
+    session_version = session.get("session_version")
 
-    # 2. 確認使用者是否已登入
+    # 10-2. 確認使用者是否登入
 
     if user_id is None:
+
+        session.clear()
 
         return jsonify({
             "success": False,
             "message": "請先登入"
         }), 401
 
-    # 3. 查詢使用者資料
+    # 10-3. 驗證 Session 格式
+
+    if (
+        type(user_id) is not int
+        or user_id < 1
+        or user_id > 9223372036854775807
+        or type(session_version) is not int
+        or session_version < 1
+    ):
+
+        session.clear()
+
+        return jsonify({
+            "success": False,
+            "message": "登入狀態已失效，請重新登入"
+        }), 401
 
     try:
 
+        # 10-4. 連線至資料庫
+
         db = get_db()
+
+        # 10-5. 查詢個人資料
 
         user = db.execute(
             """
@@ -550,14 +604,15 @@ def get_profile():
                 is_active,
                 created_at,
                 updated_at,
-                last_login
+                last_login,
+                session_version
             FROM users
             WHERE id = ?
             """,
             (user_id,)
         ).fetchone()
 
-        # 4. 確認使用者帳號是否存在
+        # 10-6. 確認使用者存在
 
         if user is None:
 
@@ -568,7 +623,7 @@ def get_profile():
                 "message": "登入狀態已失效，請重新登入"
             }), 401
 
-        # 5. 確認帳號是否啟用
+        # 10-7. 確認帳號已啟用
 
         if user["is_active"] != 1:
 
@@ -579,7 +634,26 @@ def get_profile():
                 "message": "此帳號已停用"
             }), 403
 
-        # 6. 回傳使用者個人資料
+        # 10-8. 取得資料庫 Session Version
+
+        database_version = user["session_version"]
+
+        # 10-9. 比對 Session Version
+
+        if (
+            type(database_version) is not int
+            or database_version < 1
+            or session_version != database_version
+        ):
+
+            session.clear()
+
+            return jsonify({
+                "success": False,
+                "message": "登入狀態已失效，請重新登入"
+            }), 401
+
+        # 10-10. 回傳個人資料
 
         response = jsonify({
             "success": True,
@@ -596,13 +670,11 @@ def get_profile():
             }
         })
 
-        # 7. 避免瀏覽器快取個人資料
+        # 10-11. 禁止快取個人資料
 
         response.headers["Cache-Control"] = "no-store"
 
         return response, 200
-
-    # 8. 處理資料庫錯誤
 
     except sqlite3.Error:
 
@@ -610,3 +682,333 @@ def get_profile():
             "success": False,
             "message": "取得個人資料失敗，資料庫發生錯誤"
         }), 500
+
+
+# ==========================================
+# 11. 修改密碼 API
+# PUT /api/auth/password
+# STEP 10-13：新增功能
+# ==========================================
+
+@auth_bp.route("/password", methods=["PUT"])
+def change_password():
+
+    # 11-1. 統一建立修改密碼回應
+    # 所有此函式的回應均禁止快取
+
+    def password_response(success, message, status):
+
+        response = jsonify({
+            "success": success,
+            "message": message
+        })
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return response, status
+
+    # 11-2. 取得登入 Session
+
+    user_id = session.get("user_id")
+    session_version = session.get("session_version")
+
+    # 11-3. 確認使用者已登入
+
+    if user_id is None:
+
+        session.clear()
+
+        return password_response(
+            False,
+            "請先登入",
+            401
+        )
+
+    # 11-4. 驗證 Session 格式
+
+    if (
+        type(user_id) is not int
+        or user_id < 1
+        or user_id > 9223372036854775807
+        or type(session_version) is not int
+        or session_version < 1
+    ):
+
+        session.clear()
+
+        return password_response(
+            False,
+            "登入狀態已失效，請重新登入",
+            401
+        )
+
+    db = None
+
+    try:
+
+        # 11-5. 連線至資料庫
+
+        db = get_db()
+
+        # 11-6. 查詢使用者資料
+
+        user = db.execute(
+            """
+            SELECT
+                id,
+                password_hash,
+                is_active,
+                session_version
+            FROM users
+            WHERE id = ?
+            """,
+            (user_id,)
+        ).fetchone()
+
+        # 11-7. 確認使用者存在
+
+        if user is None:
+
+            session.clear()
+
+            return password_response(
+                False,
+                "登入狀態已失效，請重新登入",
+                401
+            )
+
+        # 11-8. 確認帳號已啟用
+
+        if user["is_active"] != 1:
+
+            session.clear()
+
+            return password_response(
+                False,
+                "此帳號已停用",
+                403
+            )
+
+        # 11-9. 驗證 Session Version
+
+        database_version = user["session_version"]
+
+        if (
+            type(database_version) is not int
+            or database_version < 1
+            or session_version != database_version
+        ):
+
+            session.clear()
+
+            return password_response(
+                False,
+                "登入狀態已失效，請重新登入",
+                401
+            )
+
+        # 11-10. 確認 JSON 格式
+
+        if not request.is_json:
+
+            return password_response(
+                False,
+                "請使用 JSON 格式傳送資料",
+                415
+            )
+
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+
+            return password_response(
+                False,
+                "無效的 JSON 資料",
+                400
+            )
+
+        # 11-11. 取得密碼欄位
+
+        old_password = data.get("old_password")
+        new_password = data.get("new_password")
+        confirm_password = data.get("confirm_password")
+
+        required_fields = {
+            "old_password": old_password,
+            "new_password": new_password,
+            "confirm_password": confirm_password
+        }
+
+        # 11-12. 驗證必要欄位及型態
+
+        for field, value in required_fields.items():
+
+            if value is None:
+
+                return password_response(
+                    False,
+                    f"缺少必要欄位：{field}",
+                    400
+                )
+
+            if not isinstance(value, str):
+
+                return password_response(
+                    False,
+                    f"{field} 格式錯誤",
+                    400
+                )
+
+        # 11-13. 驗證原密碼基本格式
+
+        if not old_password.strip():
+
+            return password_response(
+                False,
+                "原密碼不得為空白",
+                400
+            )
+
+        if len(old_password) > MAX_LOGIN_PASSWORD_LENGTH:
+
+            return password_response(
+                False,
+                "原密碼不得超過 128 個字元",
+                400
+            )
+
+        # 11-14. 驗證原密碼
+
+        password_correct = verify_password(
+            user["password_hash"],
+            old_password
+        )
+
+        if not password_correct:
+
+            # 原密碼錯誤不清除有效 Session
+            # 獨立頻率限制於 STEP 13 實作
+
+            return password_response(
+                False,
+                "原密碼錯誤",
+                401
+            )
+
+        # 11-15. 驗證新密碼格式
+
+        is_valid, message = validate_password(
+            new_password
+        )
+
+        if not is_valid:
+
+            return password_response(
+                False,
+                message,
+                400
+            )
+
+        # 11-16. 驗證確認密碼
+
+        if new_password != confirm_password:
+
+            return password_response(
+                False,
+                "兩次輸入的新密碼不一致",
+                400
+            )
+
+        # 11-17. 禁止新舊密碼相同
+
+        if new_password == old_password:
+
+            return password_response(
+                False,
+                "新密碼不得與原密碼相同",
+                400
+            )
+
+        # 11-18. 避免 SQLite 整數版本溢位
+
+        if database_version >= 9223372036854775807:
+
+            return password_response(
+                False,
+                "帳號版本異常，請聯絡系統管理員",
+                500
+            )
+
+        # 11-19. 產生新的密碼雜湊
+
+        new_password_hash = hash_password(
+            new_password
+        )
+
+        # 11-20. 原子性更新密碼及 Session Version
+        # 同時確認帳號狀態及原密碼雜湊
+        # 未被其他請求修改
+
+        cursor = db.execute(
+            """
+            UPDATE users
+            SET
+                password_hash = ?,
+                updated_at = CURRENT_TIMESTAMP,
+                session_version = session_version + 1
+            WHERE id = ?
+              AND password_hash = ?
+              AND session_version = ?
+              AND is_active = 1
+            """,
+            (
+                new_password_hash,
+                user_id,
+                user["password_hash"],
+                database_version
+            )
+        )
+
+        # 11-21. 確認資料更新成功
+
+        if cursor.rowcount != 1:
+
+            db.rollback()
+
+            session.clear()
+
+            return password_response(
+                False,
+                "帳號狀態已變更，請重新登入",
+                401
+            )
+
+        # 11-22. 儲存資料庫變更
+
+        db.commit()
+
+        # 11-23. 清除目前裝置的 Session
+        # 其他裝置的舊版本將在下次驗證時失效
+
+        session.clear()
+
+        # 11-24. 回傳修改成功
+
+        return password_response(
+            True,
+            "修改密碼成功，請重新登入",
+            200
+        )
+
+    # 11-25. 資料庫錯誤處理
+
+    except sqlite3.Error:
+
+        if db is not None:
+            db.rollback()
+
+        return password_response(
+            False,
+            "修改密碼失敗，資料庫發生錯誤",
+            500
+        )
