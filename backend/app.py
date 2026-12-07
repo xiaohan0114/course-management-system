@@ -1,38 +1,47 @@
 
 from flask import Flask, jsonify
 
-# 匯入系統設定
+import config
+
 from config import HOST, PORT, DEBUG
-
-# 匯入資料庫管理模組
 from db import get_db, init_app
-
-# 匯入課程查詢模組
 from routes.courses import courses_bp
+from routes.auth import auth_bp
 
+# ==========================================
+# 1. 建立 Flask 應用程式
+# ==========================================
 
-# ========================================
-# 建立 Flask 應用程式
-# ========================================
 app = Flask(__name__)
 
-# 讓 JSON 正常顯示中文
+# 載入系統設定
+app.config.from_object(config)
+
+
+# JSON 支援中文顯示
 app.json.ensure_ascii = False
 
-# 初始化資料庫連線管理
+
+# ==========================================
+# 2. 初始化資料庫
+# ==========================================
+
 init_app(app)
 
 
-# ========================================
-# 註冊後端 API 模組
-# ========================================
+# ==========================================
+# 3. 註冊 Blueprint
+# ==========================================
+
 app.register_blueprint(courses_bp)
+app.register_blueprint(auth_bp)
 
 
-# ========================================
-# 1. 系統首頁
-# ========================================
-@app.route("/")
+# ==========================================
+# 4. 系統首頁
+# ==========================================
+
+@app.route("/", methods=["GET"])
 def index():
 
     return jsonify({
@@ -43,52 +52,53 @@ def index():
     })
 
 
-# ========================================
-# 2. 系統及資料庫狀態檢查
-# ========================================
+# ==========================================
+# 5. 系統健康檢查
+# ==========================================
+
 @app.route("/api/health", methods=["GET"])
-def health_check():
+def health():
 
     try:
 
         db = get_db()
 
-        total = db.execute(
-            "SELECT COUNT(*) FROM courses"
-        ).fetchone()[0]
+        total_courses = db.execute("""
+            SELECT COUNT(*) AS total
+            FROM courses
+        """).fetchone()["total"]
 
         return jsonify({
             "success": True,
             "server": "正常運作",
             "database": "連線成功",
-            "total_courses": total
+            "total_courses": total_courses
         })
 
     except Exception:
 
-        app.logger.exception("資料庫連線檢查失敗")
+        app.logger.exception("資料庫連線失敗")
 
         return jsonify({
             "success": False,
-            "message": "資料庫連線失敗"
+            "server": "正常運作",
+            "database": "連線失敗"
         }), 500
 
 
-# ========================================
-# 3. 網址不存在錯誤處理
-# ========================================
+# ==========================================
+# 6. 全域錯誤處理
+# ==========================================
+
 @app.errorhandler(404)
 def not_found(error):
 
     return jsonify({
         "success": False,
-        "message": "找不到指定的 API"
+        "message": "找不到指定的資源"
     }), 404
 
 
-# ========================================
-# 4. 請求方法錯誤處理
-# ========================================
 @app.errorhandler(405)
 def method_not_allowed(error):
 
@@ -98,21 +108,19 @@ def method_not_allowed(error):
     }), 405
 
 
-# ========================================
-# 5. 伺服器錯誤處理
-# ========================================
 @app.errorhandler(500)
 def internal_server_error(error):
 
     return jsonify({
         "success": False,
-        "message": "伺服器發生錯誤"
+        "message": "伺服器內部錯誤"
     }), 500
 
 
-# ========================================
-# 啟動 Flask 伺服器
-# ========================================
+# ==========================================
+# 7. 啟動 Flask 伺服器
+# ==========================================
+
 if __name__ == "__main__":
 
     app.run(
