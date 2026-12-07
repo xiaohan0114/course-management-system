@@ -1,5 +1,6 @@
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, send_from_directory
+from pathlib import Path
 
 import config
 
@@ -7,16 +8,18 @@ from config import HOST, PORT, DEBUG
 from db import get_db, init_app
 from routes.courses import courses_bp
 from routes.auth import auth_bp
+from routes.favorites import favorites_bp
+
 
 # ==========================================
 # 1. 建立 Flask 應用程式
 # ==========================================
 
 app = Flask(__name__)
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 # 載入系統設定
 app.config.from_object(config)
-
 
 # JSON 支援中文顯示
 app.json.ensure_ascii = False
@@ -35,6 +38,7 @@ init_app(app)
 
 app.register_blueprint(courses_bp)
 app.register_blueprint(auth_bp)
+app.register_blueprint(favorites_bp)
 
 
 # ==========================================
@@ -51,7 +55,17 @@ def index():
         "version": "1.0.0"
     })
 
+# ==========================================
+# 課程收藏網頁
+# ==========================================
 
+@app.route("/favorites", methods=["GET"])
+def favorites_page():
+
+    return send_from_directory(
+        FRONTEND_DIR,
+        "favorites.html"
+    )
 # ==========================================
 # 5. 系統健康檢查
 # ==========================================

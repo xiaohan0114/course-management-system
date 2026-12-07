@@ -1,0 +1,882 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <title>課程收藏｜北護課程查詢系統</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: "Microsoft JhengHei", Arial, sans-serif;
+            background: #f4f7f5;
+            color: #26372d;
+        }
+
+        header {
+            background: #205c39;
+            color: white;
+            padding: 20px;
+        }
+
+        header h1 {
+            margin: 0 0 8px;
+            font-size: 23px;
+        }
+
+        header p {
+            margin: 0;
+            opacity: 0.85;
+        }
+
+        .container {
+            max-width: 1150px;
+            margin: 24px auto;
+            padding: 0 16px;
+        }
+
+        .panel {
+            background: white;
+            padding: 22px;
+            border: 1px solid #dfe8e1;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        h2 {
+            margin-top: 0;
+            font-size: 20px;
+        }
+
+        .login-form,
+        .search-bar,
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        input, button {
+            font: inherit;
+        }
+
+        input {
+            padding: 12px;
+            border: 1px solid #cbd8ce;
+            border-radius: 7px;
+            min-width: 0;
+        }
+
+        .login-form input,
+        .search-bar input {
+            flex: 1 1 180px;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 7px;
+            background: #287747;
+            color: white;
+        }
+
+        button:hover {
+            background: #205c39;
+        }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .secondary {
+            background: #e8f0ea;
+            color: #205c39;
+        }
+
+        .secondary:hover {
+            background: #d4e5d8;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .stat {
+            background: white;
+            padding: 18px;
+            border-radius: 10px;
+            border: 1px solid #dfe8e1;
+        }
+
+        .stat span {
+            color: #66776b;
+            font-size: 14px;
+        }
+
+        .stat strong {
+            display: block;
+            font-size: 28px;
+            color: #205c39;
+            margin-top: 8px;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+
+        .tab {
+            background: #e8f0ea;
+            color: #205c39;
+        }
+
+        .tab.active {
+            background: #205c39;
+            color: white;
+        }
+
+        .course {
+            border-bottom: 1px solid #e6ece7;
+            padding: 18px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .course:last-child {
+            border-bottom: none;
+        }
+
+        .course-info {
+            flex: 1;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .course-name {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .course-detail {
+            font-size: 14px;
+            color: #64736a;
+            line-height: 1.8;
+        }
+
+        .heart {
+            font-size: 28px;
+            background: transparent;
+            color: #748078;
+            padding: 6px 12px;
+        }
+
+        .heart:hover {
+            background: #f8e9e9;
+        }
+
+        .heart.selected {
+            color: #d44d5c;
+        }
+
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .empty {
+            text-align: center;
+            color: #718076;
+            padding: 45px 10px;
+        }
+
+        #message {
+            padding: 12px;
+            margin-bottom: 16px;
+            border-radius: 7px;
+            background: #e1f1e5;
+            color: #205c39;
+        }
+
+        #message.error {
+            background: #fde8e8;
+            color: #a32323;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        @media (max-width: 600px) {
+            header h1 {
+                font-size: 19px;
+            }
+
+            .container {
+                margin: 12px auto;
+                padding: 0 10px;
+            }
+
+            .panel {
+                padding: 14px;
+            }
+
+            .stat {
+                padding: 10px;
+            }
+
+            .stat strong {
+                font-size: 23px;
+            }
+
+            .stat span {
+                font-size: 12px;
+            }
+
+            .course-name {
+                font-size: 16px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>國立臺北護理健康大學</h1>
+    <p>課程查詢系統｜課程收藏管理</p>
+</header>
+
+<main class="container">
+
+    <div id="message" role="status" hidden></div>
+
+    <section class="panel" id="loginPanel">
+        <h2>使用者登入</h2>
+
+        <form class="login-form" id="loginForm">
+            <input id="username"
+                   placeholder="請輸入帳號"
+                   autocomplete="username"
+                   required>
+
+            <input id="password"
+                   type="password"
+                   placeholder="請輸入密碼"
+                   autocomplete="current-password"
+                   required>
+
+            <button type="submit">登入</button>
+        </form>
+    </section>
+
+    <section class="panel" id="userPanel" hidden>
+        <div class="toolbar">
+            <strong id="welcome"></strong>
+            <button id="logoutButton"
+                    class="secondary">
+                登出
+            </button>
+        </div>
+    </section>
+
+    <section class="stats">
+        <div class="stat">
+            <span>全部課程</span>
+            <strong id="courseCount">0</strong>
+        </div>
+
+        <div class="stat">
+            <span>我的收藏</span>
+            <strong id="favoriteCount">0</strong>
+        </div>
+
+        <div class="stat">
+            <span>收藏總學分</span>
+            <strong id="creditCount">0</strong>
+        </div>
+    </section>
+
+    <section class="panel">
+
+        <div class="tabs">
+            <button class="tab active" id="allTab">
+                全部課程
+            </button>
+
+            <button class="tab" id="favoriteTab">
+                我的收藏
+            </button>
+        </div>
+
+        <form class="search-bar" id="searchForm">
+            <input id="keyword"
+                   placeholder="搜尋課程名稱、教師或代碼">
+
+            <button type="submit">搜尋</button>
+
+            <button type="button"
+                    class="secondary"
+                    id="resetButton">
+                重置
+            </button>
+        </form>
+
+        <p id="resultInfo"></p>
+
+        <div id="courseList"></div>
+
+        <div class="pagination" id="pagination">
+            <button id="previousButton" class="secondary">
+                上一頁
+            </button>
+
+            <span id="pageInfo">第 1 頁</span>
+
+            <button id="nextButton" class="secondary">
+                下一頁
+            </button>
+        </div>
+
+    </section>
+
+</main>
+
+<script>
+    const $ = id => document.getElementById(id);
+
+    let currentUser = null;
+    let favoriteCourses = [];
+    let favoriteIds = new Set();
+
+    let currentPage = 1;
+    let totalPages = 1;
+    let currentKeyword = "";
+    let currentTab = "all";
+    let busy = false;
+
+    const pageSize = 20;
+
+    // 統一呼叫 Flask API
+    async function api(url, options = {}) {
+        const response = await fetch(url, {
+            credentials: "same-origin",
+            cache: "no-store",
+            ...options
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || result.success === false) {
+            const error = new Error(
+                result.message || "操作失敗"
+            );
+
+            error.status = response.status;
+            throw error;
+        }
+
+        return result;
+    }
+
+    // 操作訊息
+    let messageTimer;
+
+    function showMessage(message, error = false) {
+        const box = $("message");
+
+        box.textContent = message;
+        box.hidden = false;
+        box.className = error ? "error" : "";
+
+        clearTimeout(messageTimer);
+
+        messageTimer = setTimeout(() => {
+            box.hidden = true;
+        }, 4000);
+    }
+
+    // 更新登入介面
+    function updateUserPanel() {
+        $("loginPanel").hidden = currentUser !== null;
+        $("userPanel").hidden = currentUser === null;
+
+        $("welcome").textContent = currentUser
+            ? `歡迎，${currentUser.name}`
+            : "";
+    }
+
+    // 登入狀態失效時清除個人資料
+    function handleError(error) {
+        if (error.status === 401 || error.status === 403) {
+            currentUser = null;
+            favoriteCourses = [];
+            favoriteIds.clear();
+
+            updateUserPanel();
+            updateStats();
+
+            switchTab("all");
+        }
+
+        showMessage(error.message, true);
+    }
+
+    // 更新收藏統計
+    function updateStats() {
+        $("favoriteCount").textContent =
+            favoriteCourses.length;
+
+        const totalCredits = favoriteCourses.reduce(
+            (sum, course) =>
+                sum + (Number(course.credits) || 0),
+            0
+        );
+
+        $("creditCount").textContent = totalCredits;
+    }
+
+    // 取得目前登入者
+    async function checkLogin() {
+        try {
+            const result = await api("/api/auth/me");
+            currentUser = result.data;
+        } catch (error) {
+            if (error.status !== 401 &&
+                error.status !== 403) {
+                showMessage(error.message, true);
+            }
+
+            currentUser = null;
+        }
+
+        updateUserPanel();
+    }
+
+    // 取得課程總數
+    async function loadCourseCount() {
+        try {
+            const result = await api("/api/courses/count");
+
+            $("courseCount").textContent = result.total;
+        } catch (error) {
+            showMessage(error.message, true);
+        }
+    }
+
+    // 取得個人收藏
+    async function loadFavorites() {
+        if (!currentUser) {
+            favoriteCourses = [];
+            favoriteIds.clear();
+            updateStats();
+            return;
+        }
+
+        const result = await api("/api/favorites");
+
+        favoriteCourses = result.data;
+
+        favoriteIds = new Set(
+            favoriteCourses.map(course => course.id)
+        );
+
+        updateStats();
+    }
+
+    // 取得全部課程
+    async function loadCourses() {
+        try {
+            $("courseList").textContent = "課程載入中…";
+
+            const params = new URLSearchParams({
+                page: currentPage,
+                page_size: pageSize,
+                keyword: currentKeyword
+            });
+
+            const result = await api(
+                `/api/courses?${params}`
+            );
+
+            currentPage = result.page;
+            totalPages = Math.max(1, result.total_pages);
+
+            if (currentTab !== "all") return;
+
+            $("resultInfo").textContent =
+                `共找到 ${result.total} 筆課程`;
+
+            renderCourses(result.data);
+
+            $("pageInfo").textContent =
+                `第 ${currentPage} / ${totalPages} 頁`;
+
+            $("previousButton").disabled =
+                currentPage <= 1;
+
+            $("nextButton").disabled =
+                currentPage >= totalPages;
+
+        } catch (error) {
+            $("courseList").textContent = "課程載入失敗";
+            handleError(error);
+        }
+    }
+
+    // 顯示收藏清單
+    function renderFavorites() {
+        const keyword = currentKeyword.toLowerCase();
+
+        const filtered = favoriteCourses.filter(course =>
+            [
+                course.course_name,
+                course.teacher_name,
+                course.course_code
+            ].some(value =>
+                String(value ?? "")
+                    .toLowerCase()
+                    .includes(keyword)
+            )
+        );
+
+        $("resultInfo").textContent =
+            `共 ${filtered.length} 筆收藏課程`;
+
+        renderCourses(filtered);
+    }
+
+    // 以安全方式建立文字元素
+    function textElement(tag, className, value) {
+        const element = document.createElement(tag);
+
+        element.className = className;
+        element.textContent = value;
+
+        return element;
+    }
+
+    // 繪製課程清單
+    function renderCourses(courses) {
+        const list = $("courseList");
+        list.replaceChildren();
+
+        if (courses.length === 0) {
+            list.appendChild(
+                textElement(
+                    "div",
+                    "empty",
+                    currentTab === "favorites"
+                        ? "目前沒有符合條件的收藏課程"
+                        : "查無符合條件的課程"
+                )
+            );
+            return;
+        }
+
+        courses.forEach(course => {
+            const item = document.createElement("article");
+            item.className = "course";
+
+            const info = document.createElement("div");
+            info.className = "course-info";
+
+            info.appendChild(
+                textElement(
+                    "div",
+                    "course-name",
+                    course.course_name
+                )
+            );
+
+            const day = {
+                "1": "一", "2": "二",
+                "3": "三", "4": "四",
+                "5": "五", "6": "六", "7": "日"
+            }[course.class_day];
+
+            info.appendChild(
+                textElement(
+                    "div",
+                    "course-detail",
+                    `代碼：${course.course_code}｜` +
+                    `教師：${course.teacher_name || "未提供"}｜` +
+                    `${course.credits} 學分`
+                )
+            );
+
+            info.appendChild(
+                textElement(
+                    "div",
+                    "course-detail",
+                    `星期：${day || course.class_day || "未定"}｜` +
+                    `節次：${course.class_period || "未定"}｜` +
+                    `教室：${course.classroom || "未定"}`
+                )
+            );
+
+            info.appendChild(
+                textElement(
+                    "div",
+                    "course-detail",
+                    course.timetable_name || ""
+                )
+            );
+
+            const heart = document.createElement("button");
+
+            const selected = favoriteIds.has(course.id);
+
+            heart.type = "button";
+            heart.className = selected
+                ? "heart selected"
+                : "heart";
+
+            heart.textContent = selected ? "♥" : "♡";
+
+            heart.setAttribute(
+                "aria-label",
+                selected ? "取消收藏" : "加入收藏"
+            );
+
+            heart.setAttribute(
+                "aria-pressed",
+                String(selected)
+            );
+
+            heart.addEventListener("click", () => {
+                toggleFavorite(course.id);
+            });
+
+            item.append(info, heart);
+            list.appendChild(item);
+        });
+    }
+
+    // 新增或取消收藏
+    async function toggleFavorite(courseId) {
+        if (!currentUser) {
+            showMessage("請先登入再使用收藏功能", true);
+            $("username").focus();
+            return;
+        }
+
+        if (busy) return;
+
+        busy = true;
+
+        try {
+            if (favoriteIds.has(courseId)) {
+                await api(`/api/favorites/${courseId}`, {
+                    method: "DELETE"
+                });
+
+                showMessage("已取消收藏");
+
+            } else {
+                await api("/api/favorites", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        course_id: courseId
+                    })
+                });
+
+                showMessage("收藏成功");
+            }
+
+            await loadFavorites();
+
+            if (currentTab === "favorites") {
+                renderFavorites();
+            } else {
+                await loadCourses();
+            }
+
+        } catch (error) {
+            handleError(error);
+
+            if (currentUser) {
+                try {
+                    await loadFavorites();
+                } catch (_) {
+                    // 保留原始錯誤提示
+                }
+            }
+
+        } finally {
+            busy = false;
+        }
+    }
+
+    // 切換頁籤
+    function switchTab(tab) {
+        if (tab === "favorites" && !currentUser) {
+            showMessage("請先登入", true);
+            return;
+        }
+
+        currentTab = tab;
+        currentPage = 1;
+        currentKeyword = "";
+        $("keyword").value = "";
+
+        $("allTab").classList.toggle(
+            "active", tab === "all"
+        );
+
+        $("favoriteTab").classList.toggle(
+            "active", tab === "favorites"
+        );
+
+        $("pagination").hidden = tab === "favorites";
+
+        if (tab === "favorites") {
+            renderFavorites();
+        } else {
+            loadCourses();
+        }
+    }
+
+    // 登入
+    $("loginForm").addEventListener("submit", async event => {
+        event.preventDefault();
+
+        try {
+            const result = await api("/api/auth/login", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    username: $("username").value.trim(),
+                    password: $("password").value
+                })
+            });
+
+            currentUser = result.data;
+            $("password").value = "";
+
+            updateUserPanel();
+
+            await loadFavorites();
+            await loadCourses();
+
+            showMessage("登入成功");
+
+        } catch (error) {
+            handleError(error);
+        }
+    });
+
+    // 登出
+    $("logoutButton").addEventListener("click", async () => {
+        try {
+            await api("/api/auth/logout", {
+                method: "POST"
+            });
+
+            currentUser = null;
+            favoriteCourses = [];
+            favoriteIds.clear();
+
+            updateUserPanel();
+            updateStats();
+            switchTab("all");
+
+            showMessage("已成功登出");
+
+        } catch (error) {
+            handleError(error);
+        }
+    });
+
+    // 搜尋
+    $("searchForm").addEventListener("submit", event => {
+        event.preventDefault();
+
+        currentKeyword = $("keyword").value.trim();
+        currentPage = 1;
+
+        if (currentTab === "favorites") {
+            renderFavorites();
+        } else {
+            loadCourses();
+        }
+    });
+
+    // 重置搜尋
+    $("resetButton").addEventListener("click", () => {
+        $("keyword").value = "";
+        currentKeyword = "";
+        currentPage = 1;
+
+        if (currentTab === "favorites") {
+            renderFavorites();
+        } else {
+            loadCourses();
+        }
+    });
+
+    $("allTab").addEventListener("click", () => {
+        switchTab("all");
+    });
+
+    $("favoriteTab").addEventListener("click", () => {
+        switchTab("favorites");
+    });
+
+    $("previousButton").addEventListener("click", () => {
+        if (currentPage > 1) {
+            currentPage--;
+            loadCourses();
+        }
+    });
+
+    $("nextButton").addEventListener("click", () => {
+        if (currentPage < totalPages) {
+            currentPage++;
+            loadCourses();
+        }
+    });
+
+    // 網頁初始化
+    async function initialize() {
+        await checkLogin();
+
+        try {
+            await loadFavorites();
+        } catch (error) {
+            handleError(error);
+        }
+
+        await loadCourseCount();
+        await loadCourses();
+    }
+
+    initialize();
+</script>
+
+</body>
+</html>
