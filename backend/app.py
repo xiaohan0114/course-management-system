@@ -9,7 +9,7 @@ from db import get_db, init_app
 from routes.courses import courses_bp
 from routes.auth import auth_bp
 from routes.favorites import favorites_bp
-
+from routes.favorite_groups import favorite_groups_bp
 
 # ==========================================
 # 1. 建立 Flask 應用程式
@@ -39,7 +39,7 @@ init_app(app)
 app.register_blueprint(courses_bp)
 app.register_blueprint(auth_bp)
 app.register_blueprint(favorites_bp)
-
+app.register_blueprint(favorite_groups_bp)
 
 # ==========================================
 # 4. 系統首頁
