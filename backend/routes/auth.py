@@ -144,6 +144,10 @@ def register():
             "message": "無效的 JSON 資料"
         }), 400
 
+    return register_account(data)
+
+
+def register_account(data):
     # 7-2. 取得註冊資料
 
     username = data.get("username")
@@ -183,6 +187,12 @@ def register():
     username = username.strip()
     name = name.strip()
     email = email.strip().lower()
+
+    if username.isascii() and username.isdecimal():
+        return jsonify({
+            "success": False,
+            "message": "學號帳號由系統管理者建立"
+        }), 403
 
     # 7-5. 驗證資料格式
 
@@ -336,6 +346,10 @@ def login():
             "message": "無效的 JSON 資料"
         }), 400
 
+    return login_account(data)
+
+
+def login_account(data):
     # 8-2. 取得登入資料
 
     username = data.get("username")

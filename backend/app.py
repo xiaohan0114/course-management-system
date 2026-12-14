@@ -7,6 +7,8 @@ from config import HOST, PORT, DEBUG
 from db import get_db, init_app
 from routes.courses import courses_bp
 from routes.auth import auth_bp
+from routes.account_pages import account_pages
+from student_accounts import create_student
 
 # ==========================================
 # 1. 建立 Flask 應用程式
@@ -35,6 +37,8 @@ init_app(app)
 
 app.register_blueprint(courses_bp)
 app.register_blueprint(auth_bp)
+app.register_blueprint(account_pages)
+app.cli.add_command(create_student)
 
 
 # ==========================================
