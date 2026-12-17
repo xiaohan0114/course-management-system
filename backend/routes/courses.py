@@ -46,16 +46,19 @@ SORT_COLUMNS = [
 
 @courses_bp.route("", methods=["GET"])
 def get_courses():
+    return query_courses(request.args)
 
+
+def query_courses(args, *, timetable_names=None, paginate=True):
     db = get_db()
 
     # 取得搜尋關鍵字
-    keyword = request.args.get("keyword", "").strip()
+    keyword = args.get("keyword", "").strip()
 
     # 取得分頁參數
-    page = request.args.get("page", 1, type=int)
+    page = args.get("page", 1, type=int)
 
-    page_size = request.args.get(
+    page_size = args.get(
         "page_size",
         DEFAULT_PAGE_SIZE,
         type=int
@@ -65,9 +68,9 @@ def get_courses():
     page_size = max(1, min(page_size, MAX_PAGE_SIZE))
 
     # 取得排序參數
-    sort_by = request.args.get("sort_by", "id")
+    sort_by = args.get("sort_by", "id")
 
-    sort_order = request.args.get(
+    sort_order = args.get(
         "sort_order", "asc"
     ).lower()
 
@@ -116,7 +119,11 @@ def get_courses():
 
     for column in FILTER_COLUMNS:
 
-        values = request.args.getlist(column)
+        use_timetable_names = column == "timetable_name" and timetable_names is not None
+        values = timetable_names if use_timetable_names else args.getlist(column)
+        if use_timetable_names and not values:
+            conditions.append("0")
+            continue
 
         # 移除空白及重複值
         values = list(dict.fromkeys(
@@ -129,7 +136,7 @@ def get_courses():
             continue
 
         # 限制單一欄位的篩選數量
-        if len(values) > 100:
+        if not use_timetable_names and len(values) > 100:
             return jsonify({
                 "success": False,
                 "message": f"{column} 篩選條件過多"
@@ -227,6 +234,17 @@ def get_courses():
             " WHERE " + " AND ".join(conditions)
         )
 
+    query_sql = f"""
+        SELECT *
+        FROM courses
+        {where_clause}
+        ORDER BY {sort_by} {sort_order}, id ASC
+    """
+
+    if not paginate:
+        courses = [dict(row) for row in db.execute(query_sql, params)]
+        return jsonify({"success": True, "total": len(courses), "data": courses})
+
     # 查詢符合條件的總筆數
     count_sql = f"""
         SELECT COUNT(*) AS total
@@ -251,16 +269,8 @@ def get_courses():
     offset = (page - 1) * page_size
 
     # 查詢課程資料
-    query_sql = f"""
-        SELECT *
-        FROM courses
-        {where_clause}
-        ORDER BY {sort_by} {sort_order}, id ASC
-        LIMIT ? OFFSET ?
-    """
-
     rows = db.execute(
-        query_sql,
+        query_sql + " LIMIT ? OFFSET ?",
         params + [page_size, offset]
     ).fetchall()
 

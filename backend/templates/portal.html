@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {% set titles = {'search': '課程查詢', 'favorites': '收藏清單', 'schedule': '課表預排'} %}
+    <title>{{ titles[view] }}｜北護課程查詢系統</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+    <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
+</head>
+<body>
+<div class="layout">
+    <aside class="sidebar">
+        <a class="brand" href="{{ url_for('portal.search') }}">北護課程查詢系統</a>
+        {% if not student %}
+            <div class="identity">
+                <span class="avatar" aria-hidden="true">訪</span>
+                <strong>訪客</strong>
+            </div>
+            <form class="login" method="post" action="{{ url_for('portal.sign_in') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label for="student-number">學號</label>
+                <input id="student-number" name="username" autocomplete="username"
+                       inputmode="numeric" pattern="[0-9]+" maxlength="50" required>
+                <label for="student-password">密碼</label>
+                <input id="student-password" name="password" type="password"
+                       autocomplete="current-password" maxlength="128" required
+                       aria-describedby="password-hint">
+                <small id="password-hint">初始密碼為身分證字號後六碼</small>
+                <button type="submit">登入</button>
+            </form>
+        {% endif %}
+        <nav aria-label="課程功能">
+            <a href="{{ url_for('portal.search') }}"{% if view == 'search' %} aria-current="page"{% endif %}>課程查詢</a>
+            {% if student %}
+                <a href="{{ url_for('portal.library', kind='favorites') }}"{% if view == 'favorites' %} aria-current="page"{% endif %}>收藏清單</a>
+                <a href="{{ url_for('portal.library', kind='schedule') }}"{% if view == 'schedule' %} aria-current="page"{% endif %}>課表預排</a>
+            {% endif %}
+        </nav>
+    </aside>
+    <main>
+        <header class="page-header">
+            <h1>{{ titles[view] }}</h1>
+            {% if student %}
+                <div class="student-account">
+                    <span class="avatar" aria-hidden="true">{{ student.name[0] }}</span>
+                    <strong>{{ student.name[0] }}同學</strong>
+                    <form method="post" action="{{ url_for('portal.sign_out') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="secondary-button" type="submit">登出</button>
+                    </form>
+                </div>
+            {% endif %}
+        </header>
+        {% for category, message in get_flashed_messages(with_categories=true) %}
+            <p class="notice {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+        {% endfor %}
+        {% if view == 'search' %}
+            <form class="search-panel" method="get" action="{{ url_for('portal.search') }}">
+                <label for="keyword">課程名稱、代碼或教師姓名</label>
+                <div class="search-row">
+                    <input id="keyword" name="keyword" type="search" value="{{ query.keyword }}">
+                    <button type="submit">搜尋</button>
+                </div>
+                <div class="filters">
+                    {% for key, label, options in filters %}
+                        <label>{{ label }}
+                            <select name="{{ key }}">
+                                <option value="">全部</option>
+                                {% for value, option_label in options %}
+                                    <option value="{{ value }}"{% if query[key] == value %} selected{% endif %}>
+                                        {{ option_label }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </label>
+                    {% endfor %}
+                    <fieldset class="period-range" data-period-times='{{ period_times | tojson }}'>
+                        <legend>上課節次</legend>
+                        <div class="period-controls">
+                            {% for key, label in [('period_from', '起始節次'), ('period_to', '結束節次')] %}
+                                {% set period = query[key] %}
+                                {% set start, end = period_times[period - 1] %}
+                                <div>
+                                    <label for="{{ key }}">{{ label }}</label>
+                                    <input type="range" name="{{ key }}" id="{{ key }}" min="1"
+                                           max="{{ period_times | length }}" value="{{ period }}"
+                                           aria-valuetext="第 {{ period }} 節 {{ start }}–{{ end }}">
+                                    <output for="{{ key }}">第 {{ period }} 節 {{ start }}–{{ end }}</output>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                </div>
+            </form>
+            <section aria-labelledby="results">
+                <div class="section-heading"><h2 id="results">搜尋結果</h2><span>{{ courses.total }} 筆課程</span></div>
+                {% set visible_courses = courses.data %}
+                {% include "portal_courses.html" %}
+                {% if no_results %}
+                    <dialog class="results-dialog" id="no-results-dialog" aria-labelledby="no-results-title">
+                        <h2 id="no-results-title">查無資料</h2>
+                        <p>請調整關鍵字或篩選條件後再搜尋。</p>
+                        <form method="dialog"><button type="submit" autofocus>確定</button></form>
+                    </dialog>
+                {% endif %}
+            </section>
+        {% else %}
+            {% if view == 'schedule' and slots %}
+                <div class="schedule-scroll" role="region" aria-label="每週預排課表" tabindex="0">
+                    <table class="schedule">
+                        <caption>每週預排課表</caption>
+                        <thead>
+                            <tr><th scope="col">節次</th>{% for day in days.values() %}<th scope="col">星期{{ day }}</th>{% endfor %}</tr>
+                        </thead>
+                        <tbody>
+                            {% for period, week in slots.items() %}
+                                <tr>
+                                    <th scope="row">第 {{ period }} 節</th>
+                                    {% for day in days %}
+                                        <td>{% for course in week.get(day, []) %}<span>{{ course.course_name }}</span>{% endfor %}</td>
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+            {% set visible_courses = saved %}
+            {% include "portal_courses.html" %}
+        {% endif %}
+    </main>
+</div>
+</body>
+</html>
