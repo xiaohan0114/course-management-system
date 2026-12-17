@@ -1,0 +1,14 @@
+{% macro favorite_control(course, favorite, csrf_token, view, query) %}
+    <form class="favorite-form" method="post" action="{{ url_for('portal.update_list', kind='favorites', course_id=course.id, **query) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="return_to" value="{{ view }}">
+        <button class="favorite-heart" name="action" type="submit"
+                value="{{ 'remove' if favorite else 'add' }}"
+                aria-label="收藏 {{ course.course_name }}"
+                aria-pressed="{{ 'true' if favorite else 'false' }}"
+                title="{{ '取消收藏' if favorite else '加入收藏' }}">
+            <span aria-hidden="true">{{ '♥︎' if favorite else '♡' }}</span>
+        </button>
+        <span class="favorite-feedback" role="status"></span>
+    </form>
+{% endmacro %}

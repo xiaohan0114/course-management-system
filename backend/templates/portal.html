@@ -7,9 +7,10 @@
     <title>{{ titles[view] }}｜北護課程查詢系統</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
     <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
+    {% if view == 'schedule' %}<script src="{{ url_for('static', filename='schedule.js') }}" defer></script>{% endif %}
 </head>
 <body>
-<div class="layout">
+<div class="layout{% if view == 'schedule' %} layout--planner{% endif %}">
     <aside class="sidebar">
         <a class="brand" href="{{ url_for('portal.search') }}">北護課程查詢系統</a>
         {% if not student %}
@@ -68,7 +69,8 @@
                             <select name="{{ key }}">
                                 <option value="">全部</option>
                                 {% for value, option_label in options %}
-                                    <option value="{{ value }}"{% if query[key] == value %} selected{% endif %}>
+                                    <option value="{{ value }}"{% if query[key] == value %} selected{% endif %}
+                                            {% if key == 'grade' and value in ('三', '四') %}data-four-year-grade{% if query.program == '二技' %} hidden disabled{% endif %}{% endif %}>
                                         {{ option_label }}
                                     </option>
                                 {% endfor %}
@@ -95,8 +97,7 @@
             </form>
             <section aria-labelledby="results">
                 <div class="section-heading"><h2 id="results">搜尋結果</h2><span>{{ courses.total }} 筆課程</span></div>
-                {% set visible_courses = courses.data %}
-                {% include "portal_courses.html" %}
+                {% include "search_results.html" %}
                 {% if no_results %}
                     <dialog class="results-dialog" id="no-results-dialog" aria-labelledby="no-results-title">
                         <h2 id="no-results-title">查無資料</h2>
@@ -105,27 +106,9 @@
                     </dialog>
                 {% endif %}
             </section>
+        {% elif view == 'schedule' %}
+            {% include "schedule_planner.html" %}
         {% else %}
-            {% if view == 'schedule' and slots %}
-                <div class="schedule-scroll" role="region" aria-label="每週預排課表" tabindex="0">
-                    <table class="schedule">
-                        <caption>每週預排課表</caption>
-                        <thead>
-                            <tr><th scope="col">節次</th>{% for day in days.values() %}<th scope="col">星期{{ day }}</th>{% endfor %}</tr>
-                        </thead>
-                        <tbody>
-                            {% for period, week in slots.items() %}
-                                <tr>
-                                    <th scope="row">第 {{ period }} 節</th>
-                                    {% for day in days %}
-                                        <td>{% for course in week.get(day, []) %}<span>{{ course.course_name }}</span>{% endfor %}</td>
-                                    {% endfor %}
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            {% endif %}
             {% set visible_courses = saved %}
             {% include "portal_courses.html" %}
         {% endif %}

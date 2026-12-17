@@ -1,3 +1,18 @@
+const programFilter = document.querySelector('.search-panel select[name="program"]');
+const gradeFilter = document.querySelector('.search-panel select[name="grade"]');
+if (programFilter && gradeFilter) {
+    function syncGrades() {
+        const twoYear = programFilter.value === "二技";
+        for (const option of gradeFilter.querySelectorAll("[data-four-year-grade]")) {
+            if (twoYear && option.selected) gradeFilter.value = "";
+            option.hidden = twoYear;
+            option.disabled = twoYear;
+        }
+    }
+    syncGrades();
+    programFilter.addEventListener("change", syncGrades);
+}
+
 const periodRange = document.querySelector(".period-range");
 if (periodRange) {
     const times = JSON.parse(periodRange.dataset.periodTimes);

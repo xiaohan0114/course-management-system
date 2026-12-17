@@ -1,0 +1,11 @@
+{% macro schedule_control(course, scheduled, csrf_token, compact=false) %}
+    {% set label = '移除預排' if scheduled else '加入預排' %}
+    <form class="schedule-form" data-course-id="{{ course.id }}" data-course-name="{{ course.course_name }}"
+          method="post" action="{{ url_for('portal.update_list', kind='schedule', course_id=course.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="{{ 'slot-remove' if compact else 'secondary-button schedule-button' }}" name="action" type="submit"
+                value="{{ 'remove' if scheduled else 'add' }}"
+                aria-label="{{ label }} {{ course.course_name }}{% if compact and course.timetable_name %}・{{ course.timetable_name }}{% endif %}"
+                {% if compact %}title="{{ label }} {{ course.course_name }}"{% endif %}>{{ '×' if compact else label }}</button>
+    </form>
+{% endmacro %}

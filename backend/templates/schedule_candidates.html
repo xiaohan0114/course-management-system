@@ -1,0 +1,19 @@
+{% from "schedule_controls.html" import schedule_control %}
+<ul class="planner-candidates" aria-label="可加入預排的課程">
+    {% for course in candidates %}
+        <li>
+            <div>
+                <strong>{{ course.course_name }}</strong>
+                <small>{{ course.course_code }}{% if course.timetable_name %} · {{ course.timetable_name }}{% endif %}</small>
+                <small>
+                    {% if course.class_day in days %}星期{{ days[course.class_day] }} · {% endif %}
+                    {% if course.class_period %}第 {{ course.class_period }} 節 · {% endif %}
+                    {{ course.credits }} 學分
+                </small>
+                {% if course.teacher_name %}<small>{{ course.teacher_name }}</small>{% endif %}
+                {% if course.course_type %}<span class="course-strip-type">{{ course.course_type.split('(', 1)[0] }}</span>{% endif %}
+            </div>
+            {{ schedule_control(course, course.id in scheduled_ids, csrf_token) }}
+        </li>
+    {% endfor %}
+</ul>

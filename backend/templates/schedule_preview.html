@@ -1,0 +1,50 @@
+{% from "schedule_controls.html" import schedule_control %}
+<div class="planner-heading">
+    <h2 id="planner-preview-title" tabindex="-1">每週課表</h2>
+    <span>{{ saved | length }} 門課 · {{ credits }} 學分</span>
+</div>
+<p class="planner-help">點選課表格內的加號，即可查看該時段的課程。</p>
+{% if has_overlap %}
+    <p class="notice planner-overlap">標示「時段重疊」的格子有多門課。請核對課程週次。</p>
+{% endif %}
+<div class="schedule-calendar">
+    <div class="schedule-table-shell">
+      <table class="schedule" aria-labelledby="planner-preview-title">
+        <thead>
+            <tr>
+                <th scope="col">節次</th>
+                {% for label in schedule_days.values() %}
+                    <th scope="col" aria-label="星期{{ label }}"><span class="week-prefix">星期</span>{{ label }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for start, end in period_times %}
+                {% set period = loop.index %}
+                {% set week = slots.get(period, {}) %}
+                <tr>
+                    <th scope="row">第 {{ period }} 節<small class="schedule-time">{{ start }}<span class="time-separator">–</span><span class="time-end">{{ end }}</span></small></th>
+                    {% for day, day_label in schedule_days.items() %}
+                        {% set courses = week.get(day, []) %}
+                        <td class="schedule-slot{% if not courses %} empty-slot{% elif courses | length > 1 %} overlap-cell{% endif %}">
+                            {% if courses | length > 1 %}<small class="overlap-label">時段重疊</small>{% endif %}
+                            {% for course in courses %}
+                                <div class="slot-course">
+                                    <span>{{ course.course_name }}</span>
+                                    {{ schedule_control(course, true, csrf_token, compact=true) }}
+                                </div>
+                            {% endfor %}
+                            {% set label = '星期' ~ day_label ~ ' · 第 ' ~ period ~ ' 節' %}
+                            <button class="slot-add" type="button" aria-haspopup="dialog"
+                                    aria-label="查看{{ label }}的課程" data-slot-label="{{ label }}"
+                                    data-slot-url="{{ url_for('portal.schedule_slot', day=day, period=period) }}">
+                                <span aria-hidden="true">＋</span>
+                            </button>
+                        </td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+        </tbody>
+      </table>
+    </div>
+</div>

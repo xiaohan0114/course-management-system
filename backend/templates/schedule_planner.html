@@ -1,0 +1,31 @@
+<p class="planner-status" id="planner-status" role="status"></p>
+<div class="planner-grid" id="planner">
+    <section class="planner-picker" aria-labelledby="planner-picker-title">
+        <div class="planner-heading">
+            <h2 id="planner-picker-title">收藏課程</h2>
+            <span>{{ candidates | length }} 門課</span>
+        </div>
+        {% if candidates %}
+            <p class="planner-help">點「加入預排」後，課程才會出現在每週課表。</p>
+            {% include "schedule_candidates.html" %}
+        {% else %}
+            <p class="planner-empty">目前沒有收藏平日課程。可先到<a href="{{ url_for('portal.search') }}">課程查詢</a>按愛心收藏。</p>
+        {% endif %}
+    </section>
+    <section class="planner-preview" id="planner-preview" aria-label="預排課表">
+        {% include "schedule_preview.html" %}
+    </section>
+    <dialog id="slot-dialog" class="slot-dialog" aria-labelledby="slot-dialog-title">
+        <header class="slot-dialog-heading">
+            <h2 id="slot-dialog-title">選擇時段課程</h2>
+            <form method="dialog">
+                <button class="secondary-button" type="submit" aria-label="關閉課程清單">關閉</button>
+            </form>
+        </header>
+        <label for="slot-filter">課程名稱</label>
+        <input type="search" id="slot-filter" placeholder="篩選此時段的課程" autofocus>
+        <p class="planner-status" id="slot-status" role="status"></p>
+        <p class="slot-count" id="slot-count" role="status"></p>
+        <div id="slot-courses" class="slot-courses"></div>
+    </dialog>
+</div>

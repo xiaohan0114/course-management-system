@@ -1,0 +1,35 @@
+{% from "favorite_control.html" import favorite_control %}
+{% if courses.data %}
+    <ul class="search-results-list" aria-label="符合條件的課程">
+        {% for course in courses.data %}
+            {% set course_type = course.course_type.split('(', 1)[0] if course.course_type else '課別未提供' %}
+            <li class="course-strip" id="course-{{ course.id }}">
+                <div class="course-strip-summary">
+                    <span class="course-strip-code"><small>課程代碼</small>{{ course.course_code }}</span>
+                    <span class="course-strip-title">
+                        <strong>{{ course.course_name }}</strong>
+                        <small>{{ course.timetable_name or '班級未提供' }}{% if course.teacher_name %} · {{ course.teacher_name }}{% endif %}</small>
+                    </span>
+                    <span class="course-strip-time">
+                        {% if course.class_day in days %}星期{{ days[course.class_day] }}{% endif %}
+                        {% if course.time_ranges %}<small>{{ course.time_ranges }}</small>
+                        {% elif course.class_period %}<small>第 {{ course.class_period }} 節</small>
+                        {% else %}<small>時間未提供</small>{% endif %}
+                    </span>
+                    <span class="course-strip-room"><small>教室</small>{{ course.classroom or '—' }}</span>
+                    <span class="course-strip-classification">
+                        <span class="course-strip-type">{{ course_type }}</span>
+                        <small>{{ course.credits }} 學分</small>
+                    </span>
+                </div>
+                {% if student %}
+                    <div class="course-strip-heart">
+                        {{ favorite_control(course, course.id in favorite_ids, csrf_token, view, query) }}
+                    </div>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="empty">沒有符合條件的課程。</p>
+{% endif %}
