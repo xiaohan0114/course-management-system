@@ -1,0 +1,68 @@
+{% if visible_courses %}
+    <div class="course-results">
+        <table class="courses" role="table">
+            <thead role="rowgroup">
+                <tr role="row">
+                    <th scope="col" role="columnheader">課程</th>
+                    <th scope="col" role="columnheader">教師</th>
+                    <th scope="col" role="columnheader">學分</th>
+                    <th scope="col" role="columnheader">課別</th>
+                    <th scope="col" role="columnheader">上課時間</th>
+                    <th scope="col" role="columnheader">教室</th>
+                    {% if student %}<th scope="col" role="columnheader" class="course-actions">{{ '操作' if view == 'schedule' else '收藏' }}</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody role="rowgroup">
+                {% for course in visible_courses %}
+                    <tr role="row" id="course-{{ course.id }}">
+                        <th scope="row" role="rowheader" class="course-title">
+                            {{ course.course_name }}
+                            <small>{{ course.course_code }}{% if course.timetable_name %} · {{ course.timetable_name }}{% endif %}</small>
+                        </th>
+                        <td role="cell"><span class="course-label" aria-hidden="true">教師</span>{{ course.teacher_name or '—' }}</td>
+                        <td role="cell"><span class="course-label" aria-hidden="true">學分</span>{{ course.credits }}</td>
+                        <td role="cell"><span class="course-label" aria-hidden="true">課別</span>{{ course.course_type.split('(', 1)[0] if course.course_type else '—' }}</td>
+                        <td role="cell">
+                            <span class="course-label" aria-hidden="true">上課時間</span>
+                            {% if course.class_day in days %}星期{{ days[course.class_day] }}{% endif %}
+                            {% if course.class_period %}<small>第 {{ course.class_period }} 節</small>{% endif %}
+                            {% if course.class_weeks %}<small>週次 {{ course.class_weeks }}</small>{% endif %}
+                        </td>
+                        <td role="cell"><span class="course-label" aria-hidden="true">教室</span>{{ course.classroom or '—' }}</td>
+                        {% if student %}
+                            <td role="cell" class="course-actions">
+                                {% if view == 'schedule' %}
+                                    <form method="post" action="{{ url_for('portal.update_list', kind='schedule', course_id=course.id) }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="return_to" value="schedule">
+                                        <button class="secondary-button schedule-button" name="action" type="submit"
+                                                value="remove" aria-label="移除預排 {{ course.course_name }}">移除預排</button>
+                                    </form>
+                                {% else %}
+                                    {% set favorite = course.id in favorite_ids %}
+                                    <form class="favorite-form" method="post" action="{{ url_for('portal.update_list', kind='favorites', course_id=course.id, **query) }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="return_to" value="{{ view }}">
+                                        <button class="favorite-heart" name="action" type="submit"
+                                                value="{{ 'remove' if favorite else 'add' }}"
+                                                aria-label="收藏 {{ course.course_name }}"
+                                                aria-pressed="{{ 'true' if favorite else 'false' }}"
+                                                title="{{ '取消收藏' if favorite else '加入收藏' }}">
+                                            <span aria-hidden="true">{{ '♥︎' if favorite else '♡' }}</span>
+                                        </button>
+                                        <span class="favorite-feedback" role="status"></span>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% elif view != 'favorites' %}
+    <p class="empty">{{ '沒有符合條件的課程。' if view == 'search' else '尚未加入任何課程。' }}</p>
+{% endif %}
+{% if view == 'favorites' %}
+    <p class="empty" id="favorites-empty" tabindex="-1"{% if visible_courses %} hidden{% endif %}>尚未加入任何課程。</p>
+{% endif %}
