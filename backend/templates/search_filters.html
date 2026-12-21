@@ -1,0 +1,34 @@
+{% macro search_filter(filter, query) %}
+    {% set key, label, options = filter %}
+    {% if key == 'program' %}
+        <label class="search-filter">
+            {{ label }}
+            <select name="{{ key }}">
+                <option value="">全部</option>
+                {% for value, option_label in options %}
+                    <option value="{{ value }}"{% if query[key] == value %} selected{% endif %}>{{ option_label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    {% else %}
+        <div class="search-filter">
+            <span id="filter-{{ key }}">{{ label }}</span>
+            <details class="filter-dropdown" aria-labelledby="filter-{{ key }}">
+                <summary aria-labelledby="filter-{{ key }} filter-value-{{ key }}">
+                    <span id="filter-value-{{ key }}" class="filter-value">{{ query[key] | length ~ ' 項' if query[key] else '全部' }}</span>
+                </summary>
+                <div class="filter-options" role="group" aria-labelledby="filter-{{ key }}">
+                    {% for value, option_label in options %}
+                        {% set senior = key == 'grade' and value in ('三', '四') %}
+                        {% set unavailable = senior and query.program == '二技' %}
+                        <label{% if senior %} data-four-year-grade{% endif %}{% if unavailable %} hidden{% endif %}>
+                            <input type="checkbox" name="{{ key }}" value="{{ value }}"
+                                {% if value in query[key] %} checked{% endif %}{% if unavailable %} disabled{% endif %}>
+                            {{ option_label }}
+                        </label>
+                    {% endfor %}
+                </div>
+            </details>
+        </div>
+    {% endif %}
+{% endmacro %}

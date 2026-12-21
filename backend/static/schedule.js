@@ -6,9 +6,28 @@ const slotFilter = document.querySelector("#slot-filter");
 const slotStatus = document.querySelector("#slot-status");
 const slotCount = document.querySelector("#slot-count");
 const slotCourses = document.querySelector("#slot-courses");
+const conflictDialog = document.querySelector("#conflict-dialog");
 let slotRequest;
 let slotUrl;
 let latestScheduledIds;
+
+function confirmConflict(courseName, conflicts) {
+    conflictDialog.querySelector("#conflict-message").textContent =
+        courseName + "與以下預排課程衝堂。確認後會保留原課程，並加入這門課。";
+    const items = conflicts.map((name) => {
+        const item = document.createElement("li");
+        item.textContent = name;
+        return item;
+    });
+    conflictDialog.querySelector("#conflict-courses").replaceChildren(...items);
+    conflictDialog.returnValue = "";
+    return new Promise((resolve) => {
+        conflictDialog.addEventListener("close", () => {
+            resolve(conflictDialog.returnValue === "confirm");
+        }, { once: true });
+        conflictDialog.showModal();
+    });
+}
 
 function syncScheduleButtons(root, scheduledIds) {
     for (const form of root.querySelectorAll(".schedule-form")) {
@@ -103,12 +122,23 @@ planner.addEventListener("submit", async (event) => {
     try {
         const body = new FormData(form);
         body.set("action", action);
-        const response = await fetch(form.getAttribute("action"), {
-            method: "POST",
-            headers: { Accept: "application/json" },
-            body,
-        });
-        const result = await response.json();
+        const update = async () => {
+            const response = await fetch(form.getAttribute("action"), {
+                method: "POST",
+                headers: { Accept: "application/json" },
+                body,
+            });
+            return [response, await response.json()];
+        };
+        let [response, result] = await update();
+        while (response.status === 409 && result.confirmation) {
+            if (!await confirmConflict(form.dataset.courseName, result.conflicts)) {
+                status.textContent = "已取消加入預排。";
+                return;
+            }
+            body.set("confirm_conflict", result.confirmation);
+            [response, result] = await update();
+        }
         if (!response.ok) {
             status.textContent = result.message || "課表更新失敗，請再試一次。";
             status.classList.add("error");

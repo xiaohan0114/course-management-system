@@ -1,4 +1,17 @@
 <p class="planner-status" id="planner-status" role="status"></p>
+{% if pending_course %}
+    <section class="notice planner-overlap" aria-labelledby="pending-conflict-title">
+        <h2 id="pending-conflict-title">課程衝堂</h2>
+        <p>{{ pending_course.course_name }}與以下預排課程衝堂：</p>
+        <ul>{% for name in conflicts %}<li>{{ name }}</li>{% endfor %}</ul>
+        <form method="post" action="{{ url_for('portal.update_list', kind='schedule', course_id=pending_course.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="confirm_conflict" value="{{ confirmation }}">
+            <button type="submit" name="action" value="add">確認加入</button>
+            <a href="{{ url_for('portal.library', kind='schedule') }}">取消</a>
+        </form>
+    </section>
+{% endif %}
 <div class="planner-grid" id="planner">
     <section class="planner-picker" aria-labelledby="planner-picker-title">
         <div class="planner-heading">
@@ -27,5 +40,14 @@
         <p class="planner-status" id="slot-status" role="status"></p>
         <p class="slot-count" id="slot-count" role="status"></p>
         <div id="slot-courses" class="slot-courses"></div>
+    </dialog>
+    <dialog id="conflict-dialog" class="results-dialog" aria-labelledby="conflict-title">
+        <h2 id="conflict-title">課程衝堂</h2>
+        <p id="conflict-message"></p>
+        <ul id="conflict-courses"></ul>
+        <form method="dialog" class="conflict-actions">
+            <button class="secondary-button" value="cancel" type="submit" autofocus>取消</button>
+            <button value="confirm" type="submit">確認加入</button>
+        </form>
     </dialog>
 </div>

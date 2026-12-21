@@ -57,54 +57,53 @@
             <p class="notice {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
         {% endfor %}
         {% if view == 'search' %}
+            {% from "search_filters.html" import search_filter %}
             <form class="search-panel" method="get" action="{{ url_for('portal.search') }}">
                 <label for="keyword">課程名稱、代碼或教師姓名</label>
                 <div class="search-row">
                     <input id="keyword" name="keyword" type="search" value="{{ query.keyword }}">
                     <button type="submit">搜尋</button>
                 </div>
-                <div class="filters">
-                    {% for key, label, options in filters %}
-                        <label>{{ label }}
-                            <select name="{{ key }}">
-                                <option value="">全部</option>
-                                {% for value, option_label in options %}
-                                    <option value="{{ value }}"{% if query[key] == value %} selected{% endif %}
-                                            {% if key == 'grade' and value in ('三', '四') %}data-four-year-grade{% if query.program == '二技' %} hidden disabled{% endif %}{% endif %}>
-                                        {{ option_label }}
-                                    </option>
-                                {% endfor %}
-                            </select>
-                        </label>
-                    {% endfor %}
+                <fieldset class="filter-section">
+                    <legend>課程條件</legend>
+                    <div class="filters">
+                        {% for filter in course_filters %}
+                            {{ search_filter(filter, query) }}
+                        {% endfor %}
+                    </div>
+                </fieldset>
+                <fieldset class="filter-section">
+                    <legend>上課時間</legend>
+                    <div class="time-filters">
+                    {{ search_filter(day_filter, query) }}
                     <fieldset class="period-range" data-period-times='{{ period_times | tojson }}'>
                         <legend>上課節次</legend>
-                        <div class="period-controls">
+                        <div class="period-track">
                             {% for key, label in [('period_from', '起始節次'), ('period_to', '結束節次')] %}
                                 {% set period = query[key] %}
                                 {% set start, end = period_times[period - 1] %}
-                                <div>
-                                    <label for="{{ key }}">{{ label }}</label>
-                                    <input type="range" name="{{ key }}" id="{{ key }}" min="1"
+                                    <input type="range" name="{{ key }}" id="{{ key }}" min="1" aria-label="{{ label }}"
                                            max="{{ period_times | length }}" value="{{ period }}"
                                            aria-valuetext="第 {{ period }} 節 {{ start }}–{{ end }}">
-                                    <output for="{{ key }}">第 {{ period }} 節 {{ start }}–{{ end }}</output>
-                                </div>
                             {% endfor %}
                         </div>
+                        <div class="period-controls">
+                            {% set start, end = period_times[query.period_from - 1] %}
+                            <output for="period_from">起始 第 {{ query.period_from }} 節 {{ start }}–{{ end }}</output>
+                            {% set start, end = period_times[query.period_to - 1] %}
+                            <output for="period_to">結束 第 {{ query.period_to }} 節 {{ start }}–{{ end }}</output>
+                        </div>
                     </fieldset>
+                    </div>
+                </fieldset>
+                <div class="active-filters" role="group" aria-label="已選條件" hidden>
+                    <ul class="filter-chips"></ul>
+                    <a class="clear-filters" href="{{ url_for('portal.search') }}">清除全部條件</a>
                 </div>
+                <p class="search-feedback" role="status" hidden></p>
             </form>
-            <section aria-labelledby="results">
-                <div class="section-heading"><h2 id="results">搜尋結果</h2><span>{{ courses.total }} 筆課程</span></div>
-                {% include "search_results.html" %}
-                {% if no_results %}
-                    <dialog class="results-dialog" id="no-results-dialog" aria-labelledby="no-results-title">
-                        <h2 id="no-results-title">查無資料</h2>
-                        <p>請調整關鍵字或篩選條件後再搜尋。</p>
-                        <form method="dialog"><button type="submit" autofocus>確定</button></form>
-                    </dialog>
-                {% endif %}
+            <section id="course-search-results" aria-labelledby="results">
+                {% include "search_results_section.html" %}
             </section>
         {% elif view == 'schedule' %}
             {% include "schedule_planner.html" %}

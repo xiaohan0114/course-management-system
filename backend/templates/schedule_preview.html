@@ -4,8 +4,8 @@
     <span>{{ saved | length }} 門課 · {{ credits }} 學分</span>
 </div>
 <p class="planner-help">點選課表格內的加號，即可查看該時段的課程。</p>
-{% if has_overlap %}
-    <p class="notice planner-overlap">標示「時段重疊」的格子有多門課。請核對課程週次。</p>
+{% if conflict_slots %}
+    <p class="notice planner-overlap">標示「衝堂」的格子有同週同節的課程。</p>
 {% endif %}
 <div class="schedule-calendar">
     <div class="schedule-table-shell">
@@ -26,8 +26,9 @@
                     <th scope="row">第 {{ period }} 節<small class="schedule-time">{{ start }}<span class="time-separator">–</span><span class="time-end">{{ end }}</span></small></th>
                     {% for day, day_label in schedule_days.items() %}
                         {% set courses = week.get(day, []) %}
-                        <td class="schedule-slot{% if not courses %} empty-slot{% elif courses | length > 1 %} overlap-cell{% endif %}">
-                            {% if courses | length > 1 %}<small class="overlap-label">時段重疊</small>{% endif %}
+                        {% set conflict = (period, day) in conflict_slots %}
+                        <td class="schedule-slot{% if not courses %} empty-slot{% elif conflict %} overlap-cell{% endif %}">
+                            {% if conflict %}<small class="overlap-label">衝堂</small>{% endif %}
                             {% for course in courses %}
                                 <div class="slot-course">
                                     <span>{{ course.course_name }}</span>
