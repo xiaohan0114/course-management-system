@@ -1,0 +1,9 @@
+<div class="section-heading"><h2 id="results">搜尋結果</h2><span>{{ courses.total }} 筆課程</span></div>
+{% include "search_results.html" %}
+{% if no_results %}
+    <dialog class="results-dialog" id="no-results-dialog" aria-labelledby="no-results-title">
+        <h2 id="no-results-title">查無資料</h2>
+        <p>請調整關鍵字或篩選條件後再搜尋。</p>
+        <form method="dialog"><button type="submit" autofocus>確定</button></form>
+    </dialog>
+{% endif %}

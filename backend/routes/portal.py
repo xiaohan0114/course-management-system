@@ -1,4 +1,5 @@
 import re
+from itertools import combinations
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.datastructures import MultiDict
@@ -41,12 +42,14 @@ PERIOD_TIMES = (
 )
 SEARCH_FIELDS = ("keyword", "department", "program", "grade", "class_day", "course_type",
                  "period_from", "period_to")
+MULTI_FILTERS = {"department": DEPARTMENTS, "grade": GRADES, "class_day": DAYS,
+                 "course_type": COURSE_TYPES}
 # 課表代碼的年級可能以國字或數字表示，例如資四一A、嬰日二20。
 TIMETABLE_PROGRAM = re.compile(r"^(?:[休健助嬰幼生聽語護資運醫長高智])?[日夜]?([四二])([一二三四1-4])?")
 
 
-def matching_timetables(department, program, grade):
-    prefixes = DEPARTMENTS.get(department)
+def matching_timetables(departments, program, grades):
+    prefixes = tuple(prefix for department in departments for prefix in DEPARTMENTS[department])
     names = []
     rows = get_db().execute("SELECT DISTINCT timetable_name FROM courses WHERE timetable_name IS NOT NULL")
     for row in rows:
@@ -56,8 +59,11 @@ def matching_timetables(department, program, grade):
             continue
         if program and (not match or match[1] != PROGRAMS[program]):
             continue
-        if grade:
-            if not match or not match[2] or match[2].translate(GRADE_DIGITS) != grade:
+        if grades:
+            if not match or not match[2]:
+                continue
+            grade = match[2].translate(GRADE_DIGITS)
+            if grade not in grades:
                 continue
             if match[1] == PROGRAMS["二技"] and grade in FOUR_YEAR_GRADES:
                 continue
@@ -125,28 +131,28 @@ def render_portal(view, **context):
 @portal.get("/")
 def search():
     query = {key: request.args.get(key, "") for key in SEARCH_FIELDS}
+    for key, options in MULTI_FILTERS.items():
+        query[key] = list(dict.fromkeys(value for value in request.args.getlist(key) if value in options))
     period_limit = len(PERIOD_TIMES)
     start = request.args.get("period_from", 1, type=int)
     end = request.args.get("period_to", period_limit, type=int)
     start, end = sorted((max(1, min(start, period_limit)), max(1, min(end, period_limit))))
     query["period_from"], query["period_to"] = start, end
-    for key, options in (("department", DEPARTMENTS), ("program", PROGRAMS), ("grade", GRADES),
-                         ("class_day", DAYS), ("course_type", COURSE_TYPES)):
-        if query[key] not in options:
-            query[key] = ""
-    if query["program"] == "二技" and query["grade"] in FOUR_YEAR_GRADES:
-        query["grade"] = ""
+    if query["program"] not in PROGRAMS:
+        query["program"] = ""
+    if query["program"] == "二技":
+        query["grade"] = [value for value in query["grade"] if value not in FOUR_YEAR_GRADES]
 
-    args = MultiDict({key: query[key] for key in ("keyword", "class_day")})
-    if query["course_type"]:
-        label = query["course_type"]
+    args = MultiDict({"keyword": query["keyword"], "class_day": query["class_day"]})
+    for label in query["course_type"]:
         group = "系所" if label.startswith("專業") else "通識"
-        args.setlist("course_type", [label, f"{label}({group})"])
+        args.add("course_type", label)
+        args.add("course_type", f"{label}({group})")
     if (start, end) != (1, period_limit):
         args.setlist("class_period", [str(period) for period in range(start, end + 1)])
 
-    department, program, grade = (query[key] for key in ("department", "program", "grade"))
-    names = matching_timetables(department, program, grade) if department or program or grade else None
+    departments, program, grades = (query[key] for key in ("department", "program", "grade"))
+    names = matching_timetables(departments, program, grades) if departments or program or grades else None
     result = query_courses(args, timetable_names=names, paginate=False)
     if isinstance(result, tuple):
         response, status = result
@@ -156,22 +162,26 @@ def search():
         courses, status = result.get_json(), 200
         for course in courses["data"]:
             course["time_ranges"] = course_time_ranges(course["class_period"])
-    filters = (
+    course_filters = (
         ("department", "系所", [(name, name) for name in DEPARTMENTS]),
         ("program", "學制", [(name, name) for name in PROGRAMS]),
         ("grade", "年級", GRADES.items()),
-        ("class_day", "上課星期", [(value, f"星期{day}") for value, day in DAYS.items()]),
         ("course_type", "課別", [(name, name) for name in COURSE_TYPES]),
     )
+    day_filter = ("class_day", "上課星期", [(value, f"星期{day}") for value, day in DAYS.items()])
     favorite_ids = set()
     if g.student and courses["data"]:
         rows = lists_db().execute("""
             SELECT course_id FROM student_course_lists WHERE user_id = ? AND kind = 'favorites'
         """, (g.student["id"],))
         favorite_ids = {row["course_id"] for row in rows}
-    return render_portal("search", courses=courses, filters=filters, query=query,
-                         period_times=PERIOD_TIMES, favorite_ids=favorite_ids,
-                         no_results=status == 200 and not courses["total"] and bool(request.args)), status
+    results = dict(courses=courses, query=query, favorite_ids=favorite_ids,
+                   no_results=status == 200 and not courses["total"] and bool(request.args))
+    if request.headers.get("X-Course-Results") == "1":
+        return render_template("search_results_section.html", view="search", days=DAYS,
+                               student=g.student, csrf_token=form_token(), **results), status
+    return render_portal("search", course_filters=course_filters, day_filter=day_filter,
+                         period_times=PERIOD_TIMES, **results), status
 
 
 @portal.post("/student-login")
@@ -215,15 +225,64 @@ def saved_courses(kind):
     """, (g.student["id"], kind)).fetchall()
 
 
+def scheduled_periods(course):
+    parts = (course["class_period"] or "").split(",")
+    return {
+        int(part) for value in parts if (part := value.strip()).isascii()
+        and part.isdecimal() and 1 <= int(part) <= len(PERIOD_TIMES)
+    }
+
+
+def meeting_weeks(course):
+    value = (course["class_weeks"] or "").strip()
+    full = re.fullmatch(r"全([0-9]{1,2})週", value)
+    if full:
+        return set(range(1, int(full[1]) + 1))
+    partial = re.fullmatch(r"第([0-9,~～－–\- ]+)週", value)
+    if not partial:
+        return None
+    weeks = set()
+    for part in partial[1].split(","):
+        bounds = re.fullmatch(r"([0-9]{1,2})(?:[~～－–\-]([0-9]{1,2}))?", part.replace(" ", ""))
+        if not bounds:
+            return None
+        start = int(bounds[1])
+        end = int(bounds[2] or bounds[1])
+        if not 1 <= start <= end:
+            return None
+        weeks.update(range(start, end + 1))
+    return weeks
+
+
+def weeks_overlap(first, second):
+    return first is None or second is None or bool(first & second)
+
+
+def schedule_conflicts(course, rows):
+    periods = scheduled_periods(course)
+    weeks = meeting_weeks(course)
+    return [
+        saved for saved in rows
+        if saved["id"] != course["id"]
+        and saved["class_day"] == course["class_day"]
+        and periods & scheduled_periods(saved)
+        and weeks_overlap(weeks, meeting_weeks(saved))
+    ]
+
+
 def schedule_context(rows):
     rows = [course for course in rows if course["class_day"] in SCHEDULE_DAYS]
     slots = {}
     for course in rows:
         day = course["class_day"]
-        periods = {part.strip() for part in (course["class_period"] or "").split(",")}
-        for period in periods:
-            if period.isascii() and period.isdecimal() and 1 <= int(period) <= len(PERIOD_TIMES):
-                slots.setdefault(int(period), {}).setdefault(day, []).append(course)
+        for period in scheduled_periods(course):
+            slots.setdefault(period, {}).setdefault(day, []).append(course)
+    weeks = {course["id"]: meeting_weeks(course) for course in rows}
+    conflicts = {
+        (period, day) for period, week in slots.items() for day, courses in week.items()
+        if any(weeks_overlap(weeks[first["id"]], weeks[second["id"]])
+               for first, second in combinations(courses, 2))
+    }
     return {
         "saved": rows,
         "slots": slots,
@@ -231,8 +290,13 @@ def schedule_context(rows):
         "period_times": PERIOD_TIMES,
         "scheduled_ids": {row["id"] for row in rows},
         "credits": sum(row["credits"] for row in rows),
-        "has_overlap": any(len(courses) > 1 for week in slots.values() for courses in week.values()),
+        "conflict_slots": conflicts,
     }
+
+
+def render_schedule(rows, **context):
+    candidates = [course for course in saved_courses("favorites") if course["class_day"] in SCHEDULE_DAYS]
+    return render_portal("schedule", candidates=candidates, **schedule_context(rows), **context)
 
 
 @portal.get("/<any(favorites,schedule):kind>")
@@ -241,8 +305,7 @@ def library(kind):
     if kind == "favorites":
         return render_portal(kind, saved=rows, query={}, favorite_ids={row["id"] for row in rows})
 
-    candidates = [course for course in saved_courses("favorites") if course["class_day"] in SCHEDULE_DAYS]
-    return render_portal(kind, candidates=candidates, **schedule_context(rows))
+    return render_schedule(rows)
 
 
 @portal.get("/schedule/slots/<int:day>/<int:period>")
@@ -267,7 +330,9 @@ def update_list(kind, course_id):
     action = request.form.get("action")
     with db:
         if action == "add":
-            course = db.execute("SELECT class_day FROM courses WHERE id = ?", (course_id,)).fetchone()
+            if kind == "schedule":
+                db.execute("BEGIN IMMEDIATE")
+            course = db.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
             if course is None:
                 abort(404)
             if kind == "schedule" and course["class_day"] not in SCHEDULE_DAYS:
@@ -276,6 +341,17 @@ def update_list(kind, course_id):
                     return jsonify(message=message), 400
                 flash(message, "error")
                 return redirect(url_for("portal.library", kind="schedule"), code=303)
+            if kind == "schedule":
+                rows = saved_courses("schedule")
+                if not any(saved["id"] == course_id for saved in rows):
+                    conflicts = schedule_conflicts(course, rows)
+                    confirmation = ",".join(str(cid) for cid in sorted(saved["id"] for saved in conflicts))
+                    if conflicts and request.form.get("confirm_conflict") != confirmation:
+                        labels = [f'{saved["course_name"]}・{saved["timetable_name"]}' for saved in conflicts]
+                        if g.list_json:
+                            return jsonify(conflicts=labels, confirmation=confirmation), 409
+                        return render_schedule(rows, pending_course=course, conflicts=labels,
+                                               confirmation=confirmation), 409
             db.execute("""
                 INSERT INTO student_course_lists (user_id, course_id, kind) VALUES (?, ?, ?)
                 ON CONFLICT (user_id, course_id, kind) DO NOTHING
@@ -298,5 +374,8 @@ def update_list(kind, course_id):
         return redirect(url_for("portal.library", kind=kind), code=303)
     if request.form.get("return_to") == kind:
         return redirect(url_for("portal.library", kind=kind), code=303)
-    query = {key: request.args[key] for key in SEARCH_FIELDS if request.args.get(key)}
+    query = {
+        key: [value for value in request.args.getlist(key) if value]
+        for key in SEARCH_FIELDS if request.args.get(key)
+    }
     return redirect(url_for("portal.search", _anchor=f"course-{course_id}", **query), code=303)
