@@ -63,8 +63,6 @@ if (-not (Test-Path -LiteralPath .env)) {
 .\.venv\Scripts\python.exe -m flask --app backend/app.py run --port 5053
 ```
 
-在執行 Flask 的電腦上開啟以下網址。
-
 - [課程查詢首頁](http://127.0.0.1:5053/)
 - [課程查詢 API](http://127.0.0.1:5053/api/courses)
 - [系統健康檢查](http://127.0.0.1:5053/api/health)
