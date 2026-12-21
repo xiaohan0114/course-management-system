@@ -76,6 +76,7 @@ const searchPanel = document.querySelector(".search-panel");
 if (searchPanel) {
     const activeFilters = searchPanel.querySelector(".active-filters");
     const chips = activeFilters.querySelector(".filter-chips");
+    const clearFilters = activeFilters.querySelector(".clear-filters");
     const keyword = searchPanel.querySelector("#keyword");
     const start = periodRange.querySelector("#period_from");
     const end = periodRange.querySelector("#period_to");
@@ -83,12 +84,12 @@ if (searchPanel) {
     const feedback = searchPanel.querySelector(".search-feedback");
     let resultsRequest;
 
-    async function refreshSearchResults() {
+    async function refreshSearchResults(search = new URLSearchParams(new FormData(searchPanel))) {
         resultsRequest?.abort();
         const request = new AbortController();
         resultsRequest = request;
         const url = new URL(searchPanel.action);
-        url.search = new URLSearchParams(new FormData(searchPanel));
+        url.search = search;
         results.setAttribute("aria-busy", "true");
         feedback.hidden = true;
         try {
@@ -168,6 +169,27 @@ if (searchPanel) {
         activeFilters.hidden = !chips.childElementCount;
     }
 
+    clearFilters.addEventListener("click", (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const focused = document.activeElement === clearFilters;
+        keyword.value = "";
+        programFilter.value = "";
+        for (const dropdown of dropdowns) {
+            for (const input of dropdown.querySelectorAll("input:checked")) {
+                input.checked = false;
+            }
+            updateFilterSummary(dropdown);
+        }
+        programFilter.dispatchEvent(new Event("change"));
+        start.value = start.min;
+        end.value = end.max;
+        start.dispatchEvent(new Event("input"));
+        showActiveFilters();
+        if (focused) keyword.focus({ preventScroll: true });
+        refreshSearchResults("");
+    });
+
     searchPanel.addEventListener("input", showActiveFilters);
     searchPanel.addEventListener("change", showActiveFilters);
     showActiveFilters();
@@ -181,6 +203,12 @@ function showResultsDialog() {
     }
 }
 showResultsDialog();
+
+const loginErrorDialog = document.querySelector("#login-error-dialog");
+if (loginErrorDialog?.showModal) {
+    loginErrorDialog.addEventListener("close", () => document.querySelector("#student-number")?.focus());
+    loginErrorDialog.showModal();
+}
 
 document.addEventListener("submit", async (event) => {
     const form = event.target;
