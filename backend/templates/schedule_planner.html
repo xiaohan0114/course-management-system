@@ -12,19 +12,7 @@
         </form>
     </section>
 {% endif %}
-<div class="planner-grid" id="planner">
-    <section class="planner-picker" aria-labelledby="planner-picker-title">
-        <div class="planner-heading">
-            <h2 id="planner-picker-title">收藏課程</h2>
-            <span>{{ candidates | length }} 門課</span>
-        </div>
-        {% if candidates %}
-            <p class="planner-help">點「加入預排」後，課程才會出現在每週課表。</p>
-            {% include "schedule_candidates.html" %}
-        {% else %}
-            <p class="planner-empty">目前沒有收藏平日課程。可先到<a href="{{ url_for('portal.search') }}">課程查詢</a>按愛心收藏。</p>
-        {% endif %}
-    </section>
+<div id="planner">
     <section class="planner-preview" id="planner-preview" aria-label="預排課表">
         {% include "schedule_preview.html" %}
     </section>

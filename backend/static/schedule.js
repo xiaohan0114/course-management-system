@@ -147,7 +147,6 @@ planner.addEventListener("submit", async (event) => {
 
         schedulePreview.innerHTML = result.preview;
         latestScheduledIds = new Set(result.scheduled_ids);
-        syncScheduleButtons(planner.querySelector(".planner-picker"), latestScheduledIds);
         syncScheduleButtons(slotCourses, latestScheduledIds);
         if (fromPreview) {
             schedulePreview.querySelector("#planner-preview-title").focus({ preventScroll: true });

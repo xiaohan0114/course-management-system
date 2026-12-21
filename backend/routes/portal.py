@@ -12,7 +12,6 @@ from routes.courses import query_courses
 
 portal = Blueprint("portal", __name__)
 DAYS = dict(zip("1234567", ("一", "二", "三", "四", "五", "六", "日")))
-SCHEDULE_DAYS = {day: DAYS[day] for day in "12345"}
 DEPARTMENTS = {
     "資訊管理系": ("資",),
     "護理系": ("護",),
@@ -190,7 +189,7 @@ def sign_in():
     if re.fullmatch(r"[0-9]{1,50}", student_number):
         result, status = login_account(request.form)
         if status != 200:
-            flash(result.get_json()["message"], "error")
+            flash(result.get_json()["message"], "login-error" if status == 401 else "error")
     else:
         flash("請輸入數字學號。", "error")
     return redirect(url_for("portal.search"), code=303)
@@ -271,7 +270,7 @@ def schedule_conflicts(course, rows):
 
 
 def schedule_context(rows):
-    rows = [course for course in rows if course["class_day"] in SCHEDULE_DAYS]
+    rows = [course for course in rows if course["class_day"] in DAYS]
     slots = {}
     for course in rows:
         day = course["class_day"]
@@ -286,7 +285,7 @@ def schedule_context(rows):
     return {
         "saved": rows,
         "slots": slots,
-        "schedule_days": SCHEDULE_DAYS,
+        "schedule_days": DAYS,
         "period_times": PERIOD_TIMES,
         "scheduled_ids": {row["id"] for row in rows},
         "credits": sum(row["credits"] for row in rows),
@@ -295,8 +294,7 @@ def schedule_context(rows):
 
 
 def render_schedule(rows, **context):
-    candidates = [course for course in saved_courses("favorites") if course["class_day"] in SCHEDULE_DAYS]
-    return render_portal("schedule", candidates=candidates, **schedule_context(rows), **context)
+    return render_portal("schedule", **schedule_context(rows), **context)
 
 
 @portal.get("/<any(favorites,schedule):kind>")
@@ -310,14 +308,14 @@ def library(kind):
 
 @portal.get("/schedule/slots/<int:day>/<int:period>")
 def schedule_slot(day, period):
-    weekday = str(day)
-    if weekday not in SCHEDULE_DAYS or not 1 <= period <= len(PERIOD_TIMES):
+    class_day = str(day)
+    if class_day not in DAYS or not 1 <= period <= len(PERIOD_TIMES):
         abort(404)
-    args = MultiDict({"class_day": weekday, "class_period": str(period)})
+    args = MultiDict({"class_day": class_day, "class_period": str(period)})
     candidates = query_courses(args, paginate=False).get_json()["data"]
     return jsonify(
         courses=render_template(
-            "schedule_candidates.html", candidates=candidates, days=SCHEDULE_DAYS,
+            "schedule_candidates.html", candidates=candidates, days=DAYS,
             scheduled_ids={row["id"] for row in saved_courses("schedule")},
             csrf_token=form_token(),
         ),
@@ -335,8 +333,8 @@ def update_list(kind, course_id):
             course = db.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
             if course is None:
                 abort(404)
-            if kind == "schedule" and course["class_day"] not in SCHEDULE_DAYS:
-                message = "課表預排開放星期一至星期五。"
+            if kind == "schedule" and course["class_day"] not in DAYS:
+                message = "這門課沒有可預排的上課日期。"
                 if g.list_json:
                     return jsonify(message=message), 400
                 flash(message, "error")
