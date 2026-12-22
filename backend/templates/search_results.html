@@ -1,4 +1,5 @@
 {% from "favorite_control.html" import favorite_control %}
+{% from "schedule_controls.html" import schedule_control %}
 {% if courses.data %}
     <ul class="search-results-list" aria-label="符合條件的課程">
         {% for course in courses.data %}
@@ -23,7 +24,8 @@
                     </span>
                 </div>
                 {% if student %}
-                    <div class="course-strip-heart">
+                    <div class="course-row-actions">
+                        {{ schedule_control(course, course.id in scheduled_ids, csrf_token, show_feedback=true) }}
                         {{ favorite_control(course, course.id in favorite_ids, csrf_token, view, query) }}
                     </div>
                 {% endif %}

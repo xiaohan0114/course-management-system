@@ -1,0 +1,55 @@
+<section class="schedule-records" id="schedule-records" aria-labelledby="schedule-records-title">
+    <div class="schedule-records-summary">
+        <h2 id="schedule-records-title">已儲存 {{ records | length }} 份課表</h2>
+    </div>
+    {% if records %}
+        <div class="schedule-record-list-title">
+            <h3>全部課表（{{ records | length }}）</h3>
+            <span>最新儲存的課表排在最前面</span>
+        </div>
+        <ul class="schedule-record-list">
+            {% for record in records %}
+                <li class="schedule-record">
+                    <div>
+                        <h4>{{ record.name }}</h4>
+                        <p>{{ record.course_count }} 門課 · {{ record.credits }} 學分 · <time datetime="{{ record.saved_at | replace(' ', 'T') }}+08:00">{{ record.saved_at[:16] }}</time></p>
+                    </div>
+                    <div class="schedule-actions">
+                        <a class="schedule-primary-link" href="{{ url_for('portal.view_schedule_record', record_id=record.id) }}">查看課表</a>
+                        <form method="post" action="{{ url_for('portal.update_schedule_record', record_id=record.id, action='restore') }}"
+                              data-confirm-title="載入這份課表？"
+                              data-confirm-message="目前的預排課程將由這份紀錄取代。"
+                              data-confirm-action="確認載入">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button class="secondary-button" type="submit">載入課表</button>
+                        </form>
+                        <form method="post" action="{{ url_for('portal.update_schedule_record', record_id=record.id, action='delete') }}"
+                              data-confirm-title="刪除這份課表紀錄？"
+                              data-confirm-message="刪除後即無法查看這份紀錄。"
+                              data-confirm-action="確認刪除">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button class="secondary-button schedule-delete" type="submit">刪除紀錄</button>
+                        </form>
+                    </div>
+                    <details class="schedule-rename">
+                        <summary>重新命名</summary>
+                        <form class="schedule-name-form" method="post" action="{{ url_for('portal.update_schedule_record', record_id=record.id, action='rename') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <label for="schedule-name-{{ record.id }}">新名稱</label>
+                            <input id="schedule-name-{{ record.id }}" name="name" value="{{ record.name }}" maxlength="80" required>
+                            <button type="submit">儲存名稱</button>
+                        </form>
+                    </details>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <div class="schedule-records-empty">
+            <h3>目前沒有已儲存的預排課表</h3>
+            <div class="schedule-actions">
+                <a class="schedule-primary-link" href="{{ url_for('portal.search') }}">前往課程查詢</a>
+                <a class="secondary-button schedule-primary-link" href="{{ url_for('portal.library', kind='favorites') }}">前往收藏清單</a>
+            </div>
+        </div>
+    {% endif %}
+</section>

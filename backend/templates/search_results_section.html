@@ -1,4 +1,12 @@
-<div class="section-heading"><h2 id="results">搜尋結果</h2><span>{{ courses.total }} 筆課程</span></div>
+<div class="section-heading">
+    <h2 id="results">搜尋結果</h2>
+    <div class="results-actions">
+        <span>{{ courses.total }} 筆課程</span>
+        {% if courses.data %}
+            <a class="export-button" href="{{ url_for('portal.export_search', **query) }}">匯出 Excel</a>
+        {% endif %}
+    </div>
+</div>
 {% include "search_results.html" %}
 {% if no_results %}
     <dialog class="results-dialog" id="no-results-dialog" aria-labelledby="no-results-title">

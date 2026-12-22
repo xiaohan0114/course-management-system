@@ -1,7 +1,12 @@
+import json
 import re
-from itertools import combinations
+from io import BytesIO
+from itertools import combinations, count
 
-from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 from werkzeug.datastructures import MultiDict
 
 from db import get_db
@@ -45,6 +50,14 @@ MULTI_FILTERS = {"department": DEPARTMENTS, "grade": GRADES, "class_day": DAYS,
                  "course_type": COURSE_TYPES}
 # 課表代碼的年級可能以國字或數字表示，例如資四一A、嬰日二20。
 TIMETABLE_PROGRAM = re.compile(r"^(?:[休健助嬰幼生聽語護資運醫長高智])?[日夜]?([四二])([一二三四1-4])?")
+STUDENT_ENDPOINTS = {
+    "portal.library", "portal.update_list", "portal.schedule_slot", "portal.clear_schedule",
+    "portal.edit_schedule", "portal.save_schedule", "portal.view_schedule_record",
+    "portal.update_schedule_record",
+}
+SNAPSHOT_FIELDS = ("id", "course_code", "course_name", "timetable_name", "credits",
+                   "class_day", "class_period", "class_weeks")
+DUPLICATE_SCHEDULE_NAME = "已有同名的預排課表，請使用不同名稱。"
 
 
 def matching_timetables(departments, program, grades):
@@ -102,7 +115,7 @@ def load_student():
         elif status >= 500:
             abort(status)
 
-    if request.endpoint in {"portal.library", "portal.update_list", "portal.schedule_slot"} and not g.student:
+    if request.endpoint in STUDENT_ENDPOINTS and not g.student:
         if g.list_json:
             return jsonify(message="登入已失效，請重新登入。"), 401
         flash("請先以學號登入。", "error")
@@ -127,8 +140,47 @@ def render_portal(view, **context):
     )
 
 
+def export_courses(courses):
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "搜尋結果"
+    sheet.append(("課程代碼", "課程名稱", "課表名稱", "教師", "學分", "課別",
+                  "上課星期", "上課節次", "上課時間", "上課週次", "教室"))
+    for row_number, course in enumerate(courses, 2):
+        day = DAYS.get(course["class_day"])
+        course_type = course["course_type"]
+        values = (
+            str(course["course_code"]), course["course_name"], course["timetable_name"],
+            course["teacher_name"], course["credits"],
+            course_type.split("(", 1)[0] if course_type else None,
+            f"星期{day}" if day else None, course["class_period"], course["time_ranges"],
+            course["class_weeks"], course["classroom"],
+        )
+        sheet.append(values)
+        # Write course text as text, even if it starts with "=".
+        for column_number, value in enumerate(values, 1):
+            if isinstance(value, str):
+                sheet.cell(row_number, column_number).data_type = "s"
+
+    heading_fill = PatternFill("solid", fgColor="236246")
+    heading_font = Font(bold=True, color="FFFFFF")
+    for cell in sheet[1]:
+        cell.fill = heading_fill
+        cell.font = heading_font
+    for index, width in enumerate((14, 32, 22, 24, 9, 16, 13, 15, 25, 18, 16), 1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+
+    output = BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return send_file(output, as_attachment=True, download_name="課程搜尋結果.xlsx")
+
+
 @portal.get("/")
-def search():
+@portal.get("/courses/export", endpoint="export_search", defaults={"export": True})
+def search(export=False):
     query = {key: request.args.get(key, "") for key in SEARCH_FIELDS}
     for key, options in MULTI_FILTERS.items():
         query[key] = list(dict.fromkeys(value for value in request.args.getlist(key) if value in options))
@@ -155,12 +207,16 @@ def search():
     result = query_courses(args, timetable_names=names, paginate=False)
     if isinstance(result, tuple):
         response, status = result
+        if export:
+            return response, status
         courses = dict(data=[], total=0)
         flash(response.get_json()["message"], "error")
     else:
         courses, status = result.get_json(), 200
         for course in courses["data"]:
             course["time_ranges"] = course_time_ranges(course["class_period"])
+        if export:
+            return export_courses(courses["data"])
     course_filters = (
         ("department", "系所", [(name, name) for name in DEPARTMENTS]),
         ("program", "學制", [(name, name) for name in PROGRAMS]),
@@ -168,13 +224,10 @@ def search():
         ("course_type", "課別", [(name, name) for name in COURSE_TYPES]),
     )
     day_filter = ("class_day", "上課星期", [(value, f"星期{day}") for value, day in DAYS.items()])
-    favorite_ids = set()
-    if g.student and courses["data"]:
-        rows = lists_db().execute("""
-            SELECT course_id FROM student_course_lists WHERE user_id = ? AND kind = 'favorites'
-        """, (g.student["id"],))
-        favorite_ids = {row["course_id"] for row in rows}
-    results = dict(courses=courses, query=query, favorite_ids=favorite_ids,
+    show_student_actions = g.student and courses["data"]
+    favorite_ids = saved_course_ids("favorites") if show_student_actions else set()
+    scheduled_ids = saved_course_ids("schedule") if show_student_actions else set()
+    results = dict(courses=courses, query=query, favorite_ids=favorite_ids, scheduled_ids=scheduled_ids,
                    no_results=status == 200 and not courses["total"] and bool(request.args))
     if request.headers.get("X-Course-Results") == "1":
         return render_template("search_results_section.html", view="search", days=DAYS,
@@ -222,6 +275,85 @@ def saved_courses(kind):
         WHERE user_id = ? AND kind = ?
         ORDER BY courses.course_name, courses.id
     """, (g.student["id"], kind)).fetchall()
+
+
+def saved_course_ids(kind):
+    rows = lists_db().execute("""
+        SELECT course_id FROM student_course_lists WHERE user_id = ? AND kind = ?
+    """, (g.student["id"], kind))
+    return {row["course_id"] for row in rows}
+
+
+def schedule_records_db():
+    db = get_db()
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS schedule_records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+            courses TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    if not db.execute("""
+        SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'schedule_records_unique_name'
+    """).fetchone():
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            duplicates = db.execute("""
+                SELECT record.id, record.user_id, record.name
+                FROM schedule_records AS record
+                WHERE EXISTS (
+                    SELECT 1 FROM schedule_records AS earlier
+                    WHERE earlier.user_id = record.user_id AND earlier.id < record.id
+                      AND earlier.name = record.name COLLATE NOCASE
+                )
+                ORDER BY record.id
+            """).fetchall()
+            for record in duplicates:
+                for number in count(2):
+                    suffix = f"（{number}）"
+                    new_name = record["name"][:80 - len(suffix)] + suffix
+                    if not db.execute("""
+                        SELECT 1 FROM schedule_records WHERE user_id = ? AND name = ? COLLATE NOCASE
+                    """, (record["user_id"], new_name)).fetchone():
+                        break
+                db.execute("UPDATE schedule_records SET name = ? WHERE id = ?", (new_name, record["id"]))
+            db.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS schedule_records_unique_name
+                ON schedule_records (user_id, name COLLATE NOCASE)
+            """)
+    return db
+
+
+def get_schedule_record(db, record_id):
+    record = db.execute("""
+        SELECT * FROM schedule_records WHERE id = ? AND user_id = ?
+    """, (record_id, g.student["id"])).fetchone()
+    if record is None:
+        abort(404)
+    return record
+
+
+def schedule_records():
+    rows = schedule_records_db().execute("""
+        SELECT id, name, courses, datetime(created_at, '+8 hours') AS saved_at FROM schedule_records
+        WHERE user_id = ? ORDER BY created_at DESC, id DESC
+    """, (g.student["id"],))
+    records = []
+    for row in rows:
+        courses = json.loads(row["courses"])
+        records.append({
+            "id": row["id"], "name": row["name"], "saved_at": row["saved_at"],
+            "course_count": len(courses), "credits": sum(course["credits"] for course in courses),
+        })
+    return records
+
+
+def clear_working_schedule(db):
+    db.execute("""
+        DELETE FROM student_course_lists WHERE user_id = ? AND kind = 'schedule'
+    """, (g.student["id"],))
 
 
 def scheduled_periods(course):
@@ -299,11 +431,102 @@ def render_schedule(rows, **context):
 
 @portal.get("/<any(favorites,schedule):kind>")
 def library(kind):
-    rows = saved_courses(kind)
     if kind == "favorites":
-        return render_portal(kind, saved=rows, query={}, favorite_ids={row["id"] for row in rows})
+        rows = saved_courses(kind)
+        return render_portal(kind, saved=rows, query={}, favorite_ids={row["id"] for row in rows},
+                             scheduled_ids=saved_course_ids("schedule"))
 
-    return render_schedule(rows)
+    return render_portal("schedule", schedule_overview=True, records=schedule_records())
+
+
+@portal.get("/schedule/edit")
+def edit_schedule():
+    return render_schedule(saved_courses("schedule"))
+
+
+@portal.post("/schedule/clear")
+def clear_schedule():
+    if request.form.get("confirmed") != "yes":
+        abort(400)
+    db = lists_db()
+    with db:
+        clear_working_schedule(db)
+    return redirect(url_for("portal.edit_schedule"), code=303)
+
+
+@portal.post("/schedule/records")
+def save_schedule():
+    name = request.form.get("name", "").strip()
+    if not 1 <= len(name) <= 80:
+        flash("請輸入 1 至 80 個字的課表名稱。", "error")
+        return redirect(url_for("portal.edit_schedule"), code=303)
+
+    db = schedule_records_db()
+    lists_db()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        rows = [row for row in saved_courses("schedule")
+                if row["class_day"] in DAYS and scheduled_periods(row)]
+        if not rows:
+            flash("請先加入課程，再儲存預排課表。", "error")
+            return redirect(url_for("portal.edit_schedule"), code=303)
+        courses = [{field: row[field] for field in SNAPSHOT_FIELDS} for row in rows]
+        saved_record = db.execute("""
+            INSERT INTO schedule_records (user_id, name, courses) VALUES (?, ?, ?)
+            ON CONFLICT (user_id, name COLLATE NOCASE) DO NOTHING
+        """, (g.student["id"], name, json.dumps(courses, ensure_ascii=False)))
+        if not saved_record.rowcount:
+            flash(DUPLICATE_SCHEDULE_NAME, "error")
+            return redirect(url_for("portal.edit_schedule"), code=303)
+    flash("已儲存預排課表。", "status")
+    return redirect(url_for("portal.library", kind="schedule"), code=303)
+
+
+@portal.get("/schedule/records/<int:record_id>")
+def view_schedule_record(record_id):
+    record = get_schedule_record(schedule_records_db(), record_id)
+    return render_portal("schedule", viewed_record=record, schedule_readonly=True,
+                         **schedule_context(json.loads(record["courses"])))
+
+
+@portal.post("/schedule/records/<int:record_id>/<any(rename,restore,delete):action>")
+def update_schedule_record(record_id, action):
+    if action in {"restore", "delete"} and request.form.get("confirmed") != "yes":
+        abort(400)
+    db = schedule_records_db()
+    lists_db()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        record = get_schedule_record(db, record_id)
+        if action == "rename":
+            name = request.form.get("name", "").strip()
+            if not 1 <= len(name) <= 80:
+                flash("請輸入 1 至 80 個字的課表名稱。", "error")
+            else:
+                renamed = db.execute("UPDATE OR IGNORE schedule_records SET name = ? WHERE id = ?",
+                                     (name, record_id))
+                if not renamed.rowcount:
+                    flash(DUPLICATE_SCHEDULE_NAME, "error")
+        elif action == "delete":
+            db.execute("DELETE FROM schedule_records WHERE id = ?", (record_id,))
+        else:
+            courses = json.loads(record["courses"])
+            course_ids = [course["id"] for course in courses]
+            placeholders = ", ".join("?" for _ in course_ids)
+            current = {row["id"]: row for row in db.execute(
+                f"SELECT * FROM courses WHERE id IN ({placeholders})", course_ids
+            )}
+            if any(course["id"] not in current or
+                   any(course[field] != current[course["id"]][field] for field in SNAPSHOT_FIELDS)
+                   for course in courses):
+                flash("這份紀錄的課程資料已變更，無法載入。你仍可查看原本儲存的課表。", "error")
+                return redirect(url_for("portal.library", kind="schedule"), code=303)
+            clear_working_schedule(db)
+            db.executemany("""
+                INSERT INTO student_course_lists (user_id, course_id, kind) VALUES (?, ?, 'schedule')
+            """, ((g.student["id"], course_id) for course_id in course_ids))
+            return redirect(url_for("portal.edit_schedule"), code=303)
+    return redirect(url_for("portal.library", kind="schedule"), code=303)
 
 
 @portal.get("/schedule/slots/<int:day>/<int:period>")
@@ -316,7 +539,7 @@ def schedule_slot(day, period):
     return jsonify(
         courses=render_template(
             "schedule_candidates.html", candidates=candidates, days=DAYS,
-            scheduled_ids={row["id"] for row in saved_courses("schedule")},
+            scheduled_ids=saved_course_ids("schedule"),
             csrf_token=form_token(),
         ),
     )
@@ -333,12 +556,12 @@ def update_list(kind, course_id):
             course = db.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
             if course is None:
                 abort(404)
-            if kind == "schedule" and course["class_day"] not in DAYS:
-                message = "這門課沒有可預排的上課日期。"
+            if kind == "schedule" and (course["class_day"] not in DAYS or not scheduled_periods(course)):
+                message = "這門課沒有可預排的上課時段。"
                 if g.list_json:
                     return jsonify(message=message), 400
                 flash(message, "error")
-                return redirect(url_for("portal.library", kind="schedule"), code=303)
+                return redirect(url_for("portal.edit_schedule"), code=303)
             if kind == "schedule":
                 rows = saved_courses("schedule")
                 if not any(saved["id"] == course_id for saved in rows):
@@ -369,7 +592,7 @@ def update_list(kind, course_id):
                                   **context)
         return jsonify(preview=preview, scheduled_ids=sorted(context["scheduled_ids"]))
     if kind == "schedule":
-        return redirect(url_for("portal.library", kind=kind), code=303)
+        return redirect(url_for("portal.edit_schedule"), code=303)
     if request.form.get("return_to") == kind:
         return redirect(url_for("portal.library", kind=kind), code=303)
     query = {

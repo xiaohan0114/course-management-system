@@ -7,7 +7,7 @@
     <title>{{ titles[view] }}｜北護課程查詢系統</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
     <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
-    {% if view == 'schedule' %}<script src="{{ url_for('static', filename='schedule.js') }}" defer></script>{% endif %}
+    {% if student %}<script src="{{ url_for('static', filename='schedule.js') }}" defer></script>{% endif %}
 </head>
 <body>
 <header class="site-header">
@@ -58,8 +58,11 @@
         </nav>
     </aside>
     <main>
-        <header class="page-header">
+        <header class="page-header{% if schedule_overview %} schedule-page-header{% endif %}">
             <h1>{{ titles[view] }}</h1>
+            {% if schedule_overview %}
+                <a class="schedule-primary-link" href="{{ url_for('portal.edit_schedule') }}">新增預排課程</a>
+            {% endif %}
         </header>
         {% for category, message in get_flashed_messages(with_categories=true) %}
             {% if category == 'login-error' %}
@@ -127,12 +130,42 @@
                 {% include "search_results_section.html" %}
             </section>
         {% elif view == 'schedule' %}
-            {% include "schedule_planner.html" %}
+            {% if schedule_readonly %}
+                <p><a class="schedule-action-link" href="{{ url_for('portal.library', kind='schedule') }}">返回儲存紀錄</a></p>
+                <section class="planner-preview" aria-label="已儲存的課表">
+                    {% include "schedule_preview.html" %}
+                </section>
+            {% elif schedule_overview %}
+                {% include "schedule_records.html" %}
+            {% else %}
+                {% include "schedule_planner.html" %}
+            {% endif %}
+            {% if not schedule_readonly %}
+                <dialog id="schedule-confirm-dialog" class="results-dialog" aria-labelledby="schedule-confirm-title" aria-describedby="schedule-confirm-message">
+                    <h2 id="schedule-confirm-title"></h2>
+                    <p id="schedule-confirm-message"></p>
+                    <form method="dialog" class="conflict-actions">
+                        <button class="secondary-button" value="cancel" type="submit" autofocus>取消</button>
+                        <button id="schedule-confirm-action" value="confirm" type="submit">確認</button>
+                    </form>
+                </dialog>
+            {% endif %}
         {% else %}
             {% set visible_courses = saved %}
             {% include "portal_courses.html" %}
         {% endif %}
     </main>
 </div>
+{% if student %}
+    <dialog id="conflict-dialog" class="results-dialog" aria-labelledby="conflict-title" aria-describedby="conflict-message">
+        <h2 id="conflict-title">課程衝堂</h2>
+        <p id="conflict-message"></p>
+        <ul id="conflict-courses"></ul>
+        <form method="dialog" class="conflict-actions">
+            <button class="secondary-button" value="cancel" type="submit" autofocus>取消</button>
+            <button value="confirm" type="submit">確認加入</button>
+        </form>
+    </dialog>
+{% endif %}
 </body>
 </html>
