@@ -1,4 +1,5 @@
 {% from "favorite_control.html" import favorite_control %}
+{% from "schedule_controls.html" import schedule_control %}
 {% if visible_courses %}
     <div class="course-results">
         <table class="courses" role="table">
@@ -10,7 +11,7 @@
                     <th scope="col" role="columnheader">課別</th>
                     <th scope="col" role="columnheader">上課時間</th>
                     <th scope="col" role="columnheader">教室</th>
-                    {% if student %}<th scope="col" role="columnheader" class="course-actions">收藏</th>{% endif %}
+                    {% if student %}<th scope="col" role="columnheader" class="course-actions">操作</th>{% endif %}
                 </tr>
             </thead>
             <tbody role="rowgroup">
@@ -32,7 +33,10 @@
                         <td role="cell"><span class="course-label" aria-hidden="true">教室</span>{{ course.classroom or '—' }}</td>
                         {% if student %}
                             <td role="cell" class="course-actions">
-                                {{ favorite_control(course, course.id in favorite_ids, csrf_token, view, query) }}
+                                <div class="course-row-actions">
+                                    {{ schedule_control(course, course.id in scheduled_ids, csrf_token, show_feedback=true) }}
+                                    {{ favorite_control(course, course.id in favorite_ids, csrf_token, view, query) }}
+                                </div>
                             </td>
                         {% endif %}
                     </tr>

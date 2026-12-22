@@ -1,9 +1,24 @@
 {% from "schedule_controls.html" import schedule_control %}
 <div class="planner-heading">
-    <h2 id="planner-preview-title" tabindex="-1">每週課表</h2>
-    <span>{{ saved | length }} 門課 · {{ credits }} 學分</span>
+    <h2 id="planner-preview-title" tabindex="-1">{{ viewed_record.name if schedule_readonly else '每週課表' }}</h2>
+    <div class="schedule-actions">
+        <span>{{ saved | length }} 門課 · {{ credits }} 學分</span>
+        {% if not schedule_readonly %}
+            <a class="schedule-action-link" href="{{ url_for('portal.library', kind='schedule') }}">返回儲存紀錄</a>
+            <form method="post" action="{{ url_for('portal.clear_schedule') }}"
+                  data-confirm-title="清空目前預排課程？"
+                  data-confirm-message="將移除目前課表內的所有課程。已儲存的課表紀錄仍可查看。"
+                  data-confirm-action="確認清空">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="secondary-button" type="submit"{% if not saved %} disabled{% endif %}>清空預排</button>
+            </form>
+            <button type="button" data-open-schedule-save aria-haspopup="dialog"{% if not saved %} disabled{% endif %}>儲存課表</button>
+        {% endif %}
+    </div>
 </div>
-<p class="planner-help">點選課表格內的加號，即可查看該時段的課程。</p>
+{% if not schedule_readonly %}
+    <p class="planner-help">點選課表格內的加號，即可查看該時段的課程。</p>
+{% endif %}
 {% if conflict_slots %}
     <p class="notice planner-overlap">標示「衝堂」的格子有同週同節的課程。</p>
 {% endif %}
@@ -30,17 +45,21 @@
                         <td class="schedule-slot{% if not courses %} empty-slot{% elif conflict %} overlap-cell{% endif %}">
                             {% if conflict %}<small class="overlap-label">衝堂</small>{% endif %}
                             {% for course in courses %}
-                                <div class="slot-course">
+                                <div class="slot-course{% if schedule_readonly %} slot-course--readonly{% endif %}">
                                     <span>{{ course.course_name }}</span>
-                                    {{ schedule_control(course, true, csrf_token, compact=true) }}
+                                    {% if not schedule_readonly %}
+                                        {{ schedule_control(course, true, csrf_token, compact=true) }}
+                                    {% endif %}
                                 </div>
                             {% endfor %}
-                            {% set label = '星期' ~ day_label ~ ' · 第 ' ~ period ~ ' 節' %}
-                            <button class="slot-add" type="button" aria-haspopup="dialog"
-                                    aria-label="查看{{ label }}的課程" data-slot-label="{{ label }}"
-                                    data-slot-url="{{ url_for('portal.schedule_slot', day=day, period=period) }}">
-                                <span aria-hidden="true">＋</span>
-                            </button>
+                            {% if not schedule_readonly %}
+                                {% set label = '星期' ~ day_label ~ ' · 第 ' ~ period ~ ' 節' %}
+                                <button class="slot-add" type="button" aria-haspopup="dialog"
+                                        aria-label="查看{{ label }}的課程" data-slot-label="{{ label }}"
+                                        data-slot-url="{{ url_for('portal.schedule_slot', day=day, period=period) }}">
+                                    <span aria-hidden="true">＋</span>
+                                </button>
+                            {% endif %}
                         </td>
                     {% endfor %}
                 </tr>

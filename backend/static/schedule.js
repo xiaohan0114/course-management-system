@@ -1,4 +1,4 @@
-const planner = document.querySelector("#planner");
+const scheduleArea = document.querySelector("#planner") || document.querySelector("main");
 const schedulePreview = document.querySelector("#planner-preview");
 const plannerStatus = document.querySelector("#planner-status");
 const slotDialog = document.querySelector("#slot-dialog");
@@ -7,9 +7,12 @@ const slotStatus = document.querySelector("#slot-status");
 const slotCount = document.querySelector("#slot-count");
 const slotCourses = document.querySelector("#slot-courses");
 const conflictDialog = document.querySelector("#conflict-dialog");
+const saveScheduleDialog = document.querySelector("#schedule-save-dialog");
+const scheduleConfirmDialog = document.querySelector("#schedule-confirm-dialog");
 let slotRequest;
 let slotUrl;
 let latestScheduledIds;
+let pendingScheduleForm;
 
 function confirmConflict(courseName, conflicts) {
     conflictDialog.querySelector("#conflict-message").textContent =
@@ -56,15 +59,31 @@ function filterSlotCourses() {
     }
 }
 
-slotFilter.addEventListener("input", filterSlotCourses);
-slotDialog.addEventListener("close", () => {
+slotFilter?.addEventListener("input", filterSlotCourses);
+slotDialog?.addEventListener("close", () => {
     slotRequest?.abort();
     const trigger = [...schedulePreview.querySelectorAll(".slot-add")]
         .find((button) => button.dataset.slotUrl === slotUrl);
     trigger?.focus({ preventScroll: true });
 });
 
-schedulePreview.addEventListener("click", async (event) => {
+scheduleConfirmDialog?.addEventListener("close", () => {
+    const form = pendingScheduleForm;
+    pendingScheduleForm = undefined;
+    if (!form || scheduleConfirmDialog.returnValue !== "confirm") return;
+    const confirmed = document.createElement("input");
+    confirmed.type = "hidden";
+    confirmed.name = "confirmed";
+    confirmed.value = "yes";
+    form.append(confirmed);
+    form.submit();
+});
+
+schedulePreview?.addEventListener("click", async (event) => {
+    if (event.target.closest("[data-open-schedule-save]")) {
+        if (scheduleArea.getAttribute("aria-busy") !== "true") saveScheduleDialog.showModal();
+        return;
+    }
     const trigger = event.target.closest(".slot-add");
     if (!trigger) return;
 
@@ -103,18 +122,29 @@ schedulePreview.addEventListener("click", async (event) => {
     }
 });
 
-planner.addEventListener("submit", async (event) => {
+scheduleArea.addEventListener("submit", async (event) => {
     const form = event.target;
+    if (form.matches("[data-confirm-title]")) {
+        event.preventDefault();
+        if (scheduleArea.getAttribute("aria-busy") === "true" || scheduleConfirmDialog.open) return;
+        pendingScheduleForm = form;
+        scheduleConfirmDialog.returnValue = "";
+        scheduleConfirmDialog.querySelector("#schedule-confirm-title").textContent = form.dataset.confirmTitle;
+        scheduleConfirmDialog.querySelector("#schedule-confirm-message").textContent = form.dataset.confirmMessage;
+        scheduleConfirmDialog.querySelector("#schedule-confirm-action").textContent = form.dataset.confirmAction;
+        scheduleConfirmDialog.showModal();
+        return;
+    }
     if (!form.matches(".schedule-form")) return;
 
     event.preventDefault();
-    if (planner.getAttribute("aria-busy") === "true") return;
+    if (scheduleArea.getAttribute("aria-busy") === "true") return;
 
     const button = form.querySelector("button");
     const action = button.value;
-    const fromPreview = schedulePreview.contains(form);
-    const status = slotDialog.contains(form) ? slotStatus : plannerStatus;
-    planner.setAttribute("aria-busy", "true");
+    const fromPreview = schedulePreview?.contains(form);
+    const status = form.querySelector(".schedule-feedback") || (slotDialog?.contains(form) ? slotStatus : plannerStatus);
+    scheduleArea.setAttribute("aria-busy", "true");
     button.setAttribute("aria-disabled", "true");
     status.classList.remove("error");
     status.textContent = "";
@@ -133,7 +163,6 @@ planner.addEventListener("submit", async (event) => {
         let [response, result] = await update();
         while (response.status === 409 && result.confirmation) {
             if (!await confirmConflict(form.dataset.courseName, result.conflicts)) {
-                status.textContent = "已取消加入預排。";
                 return;
             }
             body.set("confirm_conflict", result.confirmation);
@@ -145,18 +174,18 @@ planner.addEventListener("submit", async (event) => {
             return;
         }
 
-        schedulePreview.innerHTML = result.preview;
+        if (schedulePreview) schedulePreview.innerHTML = result.preview;
         latestScheduledIds = new Set(result.scheduled_ids);
-        syncScheduleButtons(slotCourses, latestScheduledIds);
+        syncScheduleButtons(slotCourses ?? scheduleArea, latestScheduledIds);
         if (fromPreview) {
             schedulePreview.querySelector("#planner-preview-title").focus({ preventScroll: true });
         }
-        status.textContent = form.dataset.courseName + (action === "add" ? "已加入預排。" : "已移除預排。");
+        if (action === "add") status.textContent = form.dataset.courseName + "已加入預排。";
     } catch {
         status.textContent = "課表更新失敗，請再試一次。";
         status.classList.add("error");
     } finally {
-        planner.removeAttribute("aria-busy");
+        scheduleArea.removeAttribute("aria-busy");
         button.removeAttribute("aria-disabled");
     }
 });

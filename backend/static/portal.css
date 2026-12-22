@@ -192,11 +192,16 @@ button { min-height: 2.55rem; border: 1px solid transparent; border-radius: 0.45
 .results-dialog { width: min(23rem, calc(100% - 2rem)); padding: 1.4rem; border: 1px solid var(--border); border-radius: 0.75rem; color: inherit; }
 .results-dialog::backdrop { background: #102f3070; }
 .results-dialog form { text-align: right; }
+#conflict-dialog { background: #fff; border-color: #f1f3f2; }
+#conflict-title { color: #b4232d; }
 .conflict-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
 #course-search-results { margin-top: 0.8rem; }
 #course-search-results .empty { margin: 0; }
-.section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.65rem; color: #173f31; }
+.section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; padding-bottom: 0.65rem; color: #173f31; }
 .section-heading span, td small { color: #41605c; }
+.results-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem 0.65rem; }
+.export-button { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0.35rem 0.65rem; border-radius: 0.45rem; background: var(--accent); color: white; font-weight: 650; font-size: 0.875rem; text-decoration: none; white-space: nowrap; }
+.export-button:hover { background: var(--sidebar); }
 .search-results-list {
     container: search-results / inline-size;
     display: grid;
@@ -238,9 +243,10 @@ button { min-height: 2.55rem; border: 1px solid transparent; border-radius: 0.45
     font-size: 0.875rem;
     font-weight: 650;
 }
-.course-strip-heart { flex: 0 0 auto; max-width: 7rem; text-align: right; overflow-wrap: anywhere; }
-.course-strip-heart .favorite-heart[aria-pressed="true"] { color: var(--accent); }
-.course-strip-heart .favorite-feedback { max-width: 9rem; }
+.course-row-actions { flex: 0 0 auto; display: flex; align-items: flex-start; justify-content: flex-end; gap: 0.3rem; text-align: right; }
+.course-row-actions .favorite-heart[aria-pressed="true"] { color: var(--accent); }
+.course-row-actions :is(.favorite-feedback, .schedule-feedback) { max-width: 9rem; white-space: normal; overflow-wrap: anywhere; }
+.schedule-feedback:empty { display: none; }
 
 @container search-results (max-width: 45rem) {
     .course-strip-summary {
@@ -249,7 +255,7 @@ button { min-height: 2.55rem; border: 1px solid transparent; border-radius: 0.45
     }
 }
 @container search-results (max-width: 36rem) {
-    .course-strip { align-items: flex-start; }
+    .course-strip { flex-direction: column; align-items: stretch; }
     .course-strip-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .course-strip-title { grid-column: 1 / -1; grid-row: 1; }
 }
@@ -327,6 +333,30 @@ tbody tr:last-child > * { border-bottom: 0; }
 .planner-preview { min-width: 0; padding: 1rem; border: 1px solid var(--border); border-radius: 0.75rem; background: white; }
 .planner-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.8rem; }
 .planner-heading span { color: #41605c; font-size: 0.875rem; }
+.schedule-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem 0.65rem; }
+.schedule-actions button:disabled { opacity: 0.55; cursor: default; }
+.schedule-action-link, .schedule-rename summary { color: var(--accent); font-weight: 650; text-underline-offset: 0.2em; }
+.schedule-page-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.65rem; }
+.schedule-primary-link { display: inline-flex; align-items: center; justify-content: center; min-height: 2.55rem; padding: 0.45rem 0.9rem; border: 1px solid transparent; border-radius: 0.45rem; font-weight: 650; text-decoration: none; }
+.schedule-primary-link:not(.secondary-button) { background: var(--accent); color: white; }
+.schedule-primary-link.secondary-button { border-color: #789d91; }
+.schedule-records { display: grid; gap: 0.75rem; }
+.schedule-records-summary, .schedule-record-list-title { padding: 0.7rem 0.9rem; border-radius: 0.5rem; background: #e3f2e6; color: #173f31; }
+.schedule-records-summary h2, .schedule-record-list-title h3 { margin: 0; font-size: 1rem; }
+.schedule-record-list-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.35rem 0.75rem; }
+.schedule-record-list-title span { color: var(--muted); font-size: 0.85rem; }
+.schedule-record-list { display: grid; gap: 0.65rem; margin: 0; padding: 0; list-style: none; }
+.schedule-records-empty { display: grid; align-content: center; justify-items: center; gap: 0.85rem; min-height: min(23rem, 55dvh); padding: 1rem; border: 1px solid var(--border); border-radius: 0.65rem; background: white; text-align: center; }
+.schedule-records-empty h3 { margin: 0; color: #173f31; font-size: 1.1rem; }
+.schedule-records-empty .schedule-actions { justify-content: center; }
+.schedule-record { display: grid; gap: 0.55rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: 0.55rem; background: #f8fbf7; overflow-wrap: anywhere; }
+.schedule-record h4, .schedule-record p { margin: 0; }
+.schedule-record h4 { font-size: 1rem; }
+.schedule-record p { color: var(--muted); font-size: 0.875rem; }
+.schedule-delete { color: #9b2835; border-color: #e3b7b7; }
+.schedule-rename summary { width: fit-content; cursor: pointer; }
+.schedule-name-form { display: grid; justify-items: start; gap: 0.5rem; text-align: left; margin-top: 0.6rem; }
+.schedule-name-form .schedule-actions { justify-self: end; }
 .planner-help { margin: 0 0 0.75rem; color: #41605c; font-size: 0.9rem; }
 .planner-status { color: #41605c; font-size: 0.9rem; }
 .planner-status:empty { margin: 0; }
@@ -348,6 +378,7 @@ tbody tr:last-child > * { border-bottom: 0; }
     .schedule .overlap-label { overflow-wrap: anywhere; line-height: 1.3; }
     .schedule .slot-add { min-height: 2.75rem; }
 }
+.schedule .slot-course--readonly { padding: 0.3rem; }
 .favorite-heart {
     display: inline-grid;
     place-items: center;

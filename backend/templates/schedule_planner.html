@@ -8,7 +8,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="confirm_conflict" value="{{ confirmation }}">
             <button type="submit" name="action" value="add">確認加入</button>
-            <a href="{{ url_for('portal.library', kind='schedule') }}">取消</a>
+            <a href="{{ url_for('portal.edit_schedule') }}">取消</a>
         </form>
     </section>
 {% endif %}
@@ -16,6 +16,18 @@
     <section class="planner-preview" id="planner-preview" aria-label="預排課表">
         {% include "schedule_preview.html" %}
     </section>
+    <dialog id="schedule-save-dialog" class="results-dialog" aria-labelledby="schedule-save-title">
+        <h2 id="schedule-save-title">儲存預排課表</h2>
+        <form class="schedule-name-form" method="post" action="{{ url_for('portal.save_schedule') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label for="schedule-name">課表名稱</label>
+            <input id="schedule-name" name="name" maxlength="80" required autofocus>
+            <div class="schedule-actions">
+                <button class="secondary-button" type="submit" formmethod="dialog" formnovalidate>取消</button>
+                <button type="submit">儲存</button>
+            </div>
+        </form>
+    </dialog>
     <dialog id="slot-dialog" class="slot-dialog" aria-labelledby="slot-dialog-title">
         <header class="slot-dialog-heading">
             <h2 id="slot-dialog-title">選擇時段課程</h2>
@@ -28,14 +40,5 @@
         <p class="planner-status" id="slot-status" role="status"></p>
         <p class="slot-count" id="slot-count" role="status"></p>
         <div id="slot-courses" class="slot-courses"></div>
-    </dialog>
-    <dialog id="conflict-dialog" class="results-dialog" aria-labelledby="conflict-title">
-        <h2 id="conflict-title">課程衝堂</h2>
-        <p id="conflict-message"></p>
-        <ul id="conflict-courses"></ul>
-        <form method="dialog" class="conflict-actions">
-            <button class="secondary-button" value="cancel" type="submit" autofocus>取消</button>
-            <button value="confirm" type="submit">確認加入</button>
-        </form>
     </dialog>
 </div>
