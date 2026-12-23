@@ -1,5 +1,6 @@
 {% from "favorite_control.html" import favorite_control %}
 {% from "schedule_controls.html" import schedule_control %}
+{% from "course_detail_link.html" import course_detail_link %}
 {% if courses.data %}
     <ul class="search-results-list" aria-label="符合條件的課程">
         {% for course in courses.data %}
@@ -23,12 +24,15 @@
                         <small>{{ course.credits }} 學分</small>
                     </span>
                 </div>
-                {% if student %}
-                    <div class="course-row-actions">
+                <div class="course-row-actions">
+                    {% if student %}
                         {{ schedule_control(course, course.id in scheduled_ids, csrf_token, show_feedback=true) }}
-                        {{ favorite_control(course, course.id in favorite_ids, csrf_token, view, query) }}
-                    </div>
-                {% endif %}
+                    {% endif %}
+                    {{ course_detail_link(course, detail_query) }}
+                    {% if student %}
+                        {{ favorite_control(course, course.id in favorite_ids, csrf_token, view, detail_query) }}
+                    {% endif %}
+                </div>
             </li>
         {% endfor %}
     </ul>

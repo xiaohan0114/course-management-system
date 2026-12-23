@@ -1,4 +1,6 @@
 {% from "schedule_controls.html" import schedule_control %}
+{% from "course_detail_link.html" import course_detail_link %}
+{% set detail_args = {'record_id': viewed_record.id} if schedule_readonly else {'source': 'schedule'} %}
 <div class="planner-heading">
     <h2 id="planner-preview-title" tabindex="-1">{{ viewed_record.name if schedule_readonly else '每週課表' }}</h2>
     <div class="schedule-actions">
@@ -50,6 +52,7 @@
                                     {% if not schedule_readonly %}
                                         {{ schedule_control(course, true, csrf_token, compact=true) }}
                                     {% endif %}
+                                    {{ course_detail_link(course, detail_args, compact=true) }}
                                 </div>
                             {% endfor %}
                             {% if not schedule_readonly %}

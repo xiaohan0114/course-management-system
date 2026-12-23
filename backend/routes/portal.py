@@ -9,10 +9,11 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from werkzeug.datastructures import MultiDict
 
+from course_metadata import get_course_metadata
 from db import get_db
 from routes.account_pages import form_token, valid_form_token
 from routes.auth import get_profile, login_account, logout
-from routes.courses import query_courses
+from routes.courses import find_course, query_courses
 
 
 portal = Blueprint("portal", __name__)
@@ -140,6 +141,18 @@ def render_portal(view, **context):
     )
 
 
+def search_link_args(*, page=None):
+    filters = {
+        key: values for key in SEARCH_FIELDS
+        if (values := [value for value in request.args.getlist(key) if value])
+    }
+    if page is None:
+        page = request.args.get("page", 1, type=int)
+    if page > 1:
+        filters["page"] = page
+    return filters
+
+
 def export_courses(courses):
     workbook = Workbook()
     sheet = workbook.active
@@ -194,7 +207,10 @@ def search(export=False):
     if query["program"] == "二技":
         query["grade"] = [value for value in query["grade"] if value not in FOUR_YEAR_GRADES]
 
-    args = MultiDict({"keyword": query["keyword"], "class_day": query["class_day"]})
+    args = MultiDict({
+        "keyword": query["keyword"], "class_day": query["class_day"],
+        "page": request.args.get("page", 1, type=int),
+    })
     for label in query["course_type"]:
         group = "系所" if label.startswith("專業") else "通識"
         args.add("course_type", label)
@@ -204,12 +220,12 @@ def search(export=False):
 
     departments, program, grades = (query[key] for key in ("department", "program", "grade"))
     names = matching_timetables(departments, program, grades) if departments or program or grades else None
-    result = query_courses(args, timetable_names=names, paginate=False)
+    result = query_courses(args, timetable_names=names, paginate=not export)
     if isinstance(result, tuple):
         response, status = result
         if export:
             return response, status
-        courses = dict(data=[], total=0)
+        courses = dict(data=[], total=0, page=1, total_pages=0)
         flash(response.get_json()["message"], "error")
     else:
         courses, status = result.get_json(), 200
@@ -227,13 +243,51 @@ def search(export=False):
     show_student_actions = g.student and courses["data"]
     favorite_ids = saved_course_ids("favorites") if show_student_actions else set()
     scheduled_ids = saved_course_ids("schedule") if show_student_actions else set()
-    results = dict(courses=courses, query=query, favorite_ids=favorite_ids, scheduled_ids=scheduled_ids,
+    page, total_pages = courses["page"], courses["total_pages"]
+    page_numbers = []
+    if total_pages > 1:
+        nearby_pages = range(max(1, page - 2), min(total_pages, page + 2) + 1)
+        page_numbers = sorted({1, total_pages, *nearby_pages})
+    results = dict(courses=courses, query=query, detail_query=search_link_args(page=page),
+                   pagination_query=search_link_args(page=1), page_numbers=page_numbers,
+                   favorite_ids=favorite_ids, scheduled_ids=scheduled_ids,
                    no_results=status == 200 and not courses["total"] and bool(request.args))
     if request.headers.get("X-Course-Results") == "1":
         return render_template("search_results_section.html", view="search", days=DAYS,
                                student=g.student, csrf_token=form_token(), **results), status
     return render_portal("search", course_filters=course_filters, day_filter=day_filter,
                          period_times=PERIOD_TIMES, **results), status
+
+
+@portal.get("/courses/<int:course_id>")
+def course_detail(course_id):
+    record_id = request.args.get("record_id", type=int)
+    source = request.args.get("source")
+    return_label = "返回搜尋結果"
+    return_url = url_for("portal.search", _anchor=f"course-{course_id}", **search_link_args())
+    if record_id is not None:
+        if not g.student:
+            abort(404)
+        record = get_schedule_record(schedule_records_db(), record_id)
+        course = next((item for item in json.loads(record["courses"]) if item["id"] == course_id), None)
+        return_url = url_for("portal.view_schedule_record", record_id=record_id)
+        return_label = "返回已儲存的課表"
+    else:
+        course = find_course(course_id)
+        if source == "favorites":
+            return_url = url_for("portal.library", kind="favorites", _anchor=f"course-{course_id}")
+            return_label = "返回收藏清單"
+        elif source == "schedule":
+            return_url = url_for("portal.edit_schedule")
+            return_label = "返回預排課表"
+
+    status = 200 if course is not None else 404
+    detail = dict(course=dict(course) if course is not None else None,
+                  metadata=get_course_metadata(course) if course is not None else {},
+                  times=course_time_ranges(course["class_period"]) if course is not None else "")
+    if request.headers.get("X-Course-Detail") == "1":
+        return render_template("course_detail.html", days=DAYS, **detail), status
+    return render_portal("detail", return_url=return_url, return_label=return_label, **detail), status
 
 
 @portal.post("/student-login")
@@ -470,7 +524,8 @@ def save_schedule():
         if not rows:
             flash("請先加入課程，再儲存預排課表。", "error")
             return redirect(url_for("portal.edit_schedule"), code=303)
-        courses = [{field: row[field] for field in SNAPSHOT_FIELDS} for row in rows]
+        detail_fields = (*SNAPSHOT_FIELDS, "teacher_name", "course_type", "classroom")
+        courses = [{field: row[field] for field in detail_fields} for row in rows]
         saved_record = db.execute("""
             INSERT INTO schedule_records (user_id, name, courses) VALUES (?, ?, ?)
             ON CONFLICT (user_id, name COLLATE NOCASE) DO NOTHING
@@ -595,8 +650,4 @@ def update_list(kind, course_id):
         return redirect(url_for("portal.edit_schedule"), code=303)
     if request.form.get("return_to") == kind:
         return redirect(url_for("portal.library", kind=kind), code=303)
-    query = {
-        key: [value for value in request.args.getlist(key) if value]
-        for key in SEARCH_FIELDS if request.args.get(key)
-    }
-    return redirect(url_for("portal.search", _anchor=f"course-{course_id}", **query), code=303)
+    return redirect(url_for("portal.search", _anchor=f"course-{course_id}", **search_link_args()), code=303)

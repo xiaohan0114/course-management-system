@@ -8,6 +8,26 @@
     </div>
 </div>
 {% include "search_results.html" %}
+{% if page_numbers %}
+    <nav class="pagination" aria-label="搜尋結果分頁">
+        {% if courses.page > 1 %}
+            <a href="{{ url_for('portal.search', page=courses.page - 1 if courses.page > 2 else none, _anchor='results', **pagination_query) }}" rel="prev">上一頁</a>
+        {% endif %}
+        {% for number in page_numbers %}
+            {% if loop.previtem is defined and number - loop.previtem > 1 %}
+                <span aria-hidden="true">…</span>
+            {% endif %}
+            {% if number == courses.page %}
+                <span class="pagination-current" aria-current="page" aria-label="第 {{ number }} 頁">{{ number }}</span>
+            {% else %}
+                <a href="{{ url_for('portal.search', page=number if number > 1 else none, _anchor='results', **pagination_query) }}" aria-label="第 {{ number }} 頁">{{ number }}</a>
+            {% endif %}
+        {% endfor %}
+        {% if courses.page < courses.total_pages %}
+            <a href="{{ url_for('portal.search', page=courses.page + 1, _anchor='results', **pagination_query) }}" rel="next">下一頁</a>
+        {% endif %}
+    </nav>
+{% endif %}
 {% if no_results %}
     <dialog class="results-dialog" id="no-results-dialog" aria-labelledby="no-results-title">
         <h2 id="no-results-title">查無資料</h2>
