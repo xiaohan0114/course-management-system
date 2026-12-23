@@ -204,6 +204,52 @@ function showResultsDialog() {
 }
 showResultsDialog();
 
+const courseDetailDialog = document.querySelector("#course-detail-dialog");
+if (courseDetailDialog?.showModal) {
+    const content = courseDetailDialog.querySelector(".course-detail-content");
+    const status = courseDetailDialog.querySelector(".course-detail-status");
+    const fallback = courseDetailDialog.querySelector(".course-detail-fallback");
+    let detailRequest;
+    let detailTrigger;
+
+    courseDetailDialog.addEventListener("close", () => {
+        detailRequest?.abort();
+        detailTrigger?.focus({ preventScroll: true });
+    });
+
+    document.addEventListener("click", async (event) => {
+        const link = event.target.closest("[data-course-detail]");
+        if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        detailTrigger = link;
+        detailRequest?.abort();
+        const request = new AbortController();
+        detailRequest = request;
+        content.replaceChildren();
+        status.textContent = "正在載入課程詳細資訊…";
+        status.hidden = false;
+        fallback.href = link.href;
+        fallback.hidden = true;
+        if (!courseDetailDialog.open) courseDetailDialog.showModal();
+
+        try {
+            const response = await fetch(link.href, {
+                headers: { "X-Course-Detail": "1" },
+                signal: request.signal,
+            });
+            if (!response.ok) throw new Error("Course details unavailable");
+            const html = await response.text();
+            if (request.signal.aborted) return;
+            content.innerHTML = html;
+            status.hidden = true;
+        } catch {
+            if (request.signal.aborted) return;
+            status.textContent = "無法載入課程詳細資訊。";
+            fallback.hidden = false;
+        }
+    });
+}
+
 const loginErrorDialog = document.querySelector("#login-error-dialog");
 if (loginErrorDialog?.showModal) {
     loginErrorDialog.addEventListener("close", () => document.querySelector("#student-number")?.focus());

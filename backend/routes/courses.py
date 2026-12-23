@@ -290,16 +290,17 @@ def query_courses(args, *, timetable_names=None, paginate=True):
 # 2. 查詢單筆課程詳細資料
 # ==========================================
 
-@courses_bp.route("/<int:course_id>", methods=["GET"])
-def get_course_detail(course_id):
-
-    db = get_db()
-
-    course = db.execute("""
+def find_course(course_id):
+    return get_db().execute("""
         SELECT *
         FROM courses
         WHERE id = ?
     """, (course_id,)).fetchone()
+
+
+@courses_bp.route("/<int:course_id>", methods=["GET"])
+def get_course_detail(course_id):
+    course = find_course(course_id)
 
     if course is None:
 

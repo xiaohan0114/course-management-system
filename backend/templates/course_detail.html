@@ -1,0 +1,91 @@
+{% macro detail_field(label, value) %}
+    <div><dt>{{ label }}</dt><dd>{{ value if value is not none and value != '' else '未提供' }}</dd></div>
+{% endmacro %}
+{% if course %}
+    <article class="course-detail" aria-labelledby="course-detail-name">
+        <header class="course-detail-banner">
+            <div>
+                <h3 id="course-detail-name">{{ course.course_name }}</h3>
+                {% if metadata.english_name %}<p lang="en">{{ metadata.english_name }}</p>{% endif %}
+            </div>
+            {% if metadata.full_course_code %}
+                <span>科目全碼 {{ metadata.full_course_code }}</span>
+            {% else %}
+                <span>課程代碼 {{ course.course_code }}</span>
+            {% endif %}
+        </header>
+        <div class="course-detail-grid">
+            <div class="course-detail-column">
+                <section class="course-detail-section" aria-labelledby="course-detail-basics">
+                    <h4 id="course-detail-basics">基本開課資訊</h4>
+                    <dl class="course-detail-fields">
+                        {% if metadata %}
+                            {{ detail_field('學期', metadata.semester) }}
+                            {{ detail_field('年級', metadata.grade) }}
+                            {{ detail_field('上課班組', metadata.class_group) }}
+                        {% endif %}
+                        {{ detail_field('課表名稱', course.timetable_name) }}
+                        {{ detail_field('課別', course.get('course_type') or metadata.get('course_type')) }}
+                        {% if metadata %}{{ detail_field('主開課教師', metadata.lead_teacher) }}{% endif %}
+                        {{ detail_field('授課教師', metadata.get('instructors') or course.get('teacher_name')) }}
+                        {{ detail_field('上課週次', course.class_weeks) }}
+                    </dl>
+                </section>
+                <section class="course-detail-section" aria-labelledby="course-detail-enrollment">
+                    <h4 id="course-detail-enrollment">修課相關資訊</h4>
+                    <dl class="course-detail-fields">
+                        {{ detail_field('學分', course.credits) }}
+                        {% if metadata %}
+                            {{ detail_field('上課人數', metadata.enrollment) }}
+                            {{ detail_field('每週上課時數', metadata.weekly_hours) }}
+                        {% endif %}
+                    </dl>
+                </section>
+            </div>
+            <div class="course-detail-column">
+                <section class="course-detail-section" aria-labelledby="course-detail-time">
+                    <h4 id="course-detail-time">上課時間與地點</h4>
+                    <dl class="course-detail-fields">
+                        {{ detail_field('上課星期', '星期' ~ days[course.class_day] if course.class_day in days else none) }}
+                        {{ detail_field('上課時間', times) }}
+                        {{ detail_field('節次', '第 ' ~ course.class_period ~ ' 節' if course.class_period else none) }}
+                        {{ detail_field('教室', course.get('classroom') or metadata.get('classroom')) }}
+                    </dl>
+                </section>
+                {% if metadata %}
+                    <section class="course-detail-section" aria-labelledby="course-detail-codes">
+                        <h4 id="course-detail-codes">開課代碼資訊</h4>
+                        <dl class="course-detail-fields">
+                            {{ detail_field('系所代碼', metadata.department_code) }}
+                            {{ detail_field('核心四碼', course.course_code) }}
+                            {{ detail_field('科目組別', metadata.subject_group) }}
+                            {{ detail_field('課別代碼', metadata.course_type_code) }}
+                            {{ detail_field('舊科目代碼', metadata.old_course_code) }}
+                            {{ detail_field('舊課表代碼', metadata.old_timetable_code) }}
+                            {{ detail_field('主開課教師代碼', metadata.lead_teacher_code) }}
+                            {{ detail_field('授課教師代碼', metadata.instructor_codes) }}
+                        </dl>
+                    </section>
+                {% endif %}
+            </div>
+        </div>
+        <div class="course-detail-notes">
+            <section class="course-detail-section" aria-labelledby="course-detail-notes-title">
+                <h4 id="course-detail-notes-title">課表備註</h4>
+                <p>{{ metadata.get('notes') or '未提供' }}</p>
+            </section>
+            <section class="course-detail-section" aria-labelledby="course-summary-zh">
+                <h4 id="course-summary-zh">課程中文摘要</h4>
+                <p>{{ metadata.get('summary_zh') or '未提供' }}</p>
+            </section>
+            {% if metadata.summary_en %}
+                <section class="course-detail-section" aria-labelledby="course-summary-en">
+                    <h4 id="course-summary-en">課程英文摘要</h4>
+                    <p lang="en">{{ metadata.summary_en }}</p>
+                </section>
+            {% endif %}
+        </div>
+    </article>
+{% else %}
+    <p class="empty">找不到此課程。</p>
+{% endif %}

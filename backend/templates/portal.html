@@ -1,10 +1,20 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" prefix="og: https://ogp.me/ns#">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    {% set titles = {'search': '課程查詢', 'favorites': '收藏清單', 'schedule': '課表預排'} %}
+    {% set titles = {'search': '課程查詢', 'favorites': '收藏清單', 'schedule': '課表預排', 'detail': '課程詳細'} %}
     <title>{{ titles[view] }}｜北護課程查詢系統</title>
+    {% if view == 'search' %}
+        {% set description = '查詢北護課程、教師與上課時段，並匯出 Excel。學生登入後可收藏課程及預排每週課表。' %}
+        <meta name="description" content="{{ description }}">
+        <meta property="og:title" content="北護課程查詢系統">
+        <meta property="og:type" content="website">
+        <meta property="og:description" content="{{ description }}">
+        <meta property="og:url" content="{{ url_for('portal.search', _external=true) }}">
+        <meta property="og:image" content="{{ url_for('static', filename='ntunhs-logo.png', _external=true) }}">
+        <meta property="og:image:alt" content="北護校徽">
+    {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
     <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
     {% if student %}<script src="{{ url_for('static', filename='schedule.js') }}" defer></script>{% endif %}
@@ -47,7 +57,7 @@
             </form>
         {% endif %}
         <nav aria-label="課程功能">
-            <a href="{{ url_for('portal.search') }}"{% if view == 'search' %} aria-current="page"{% endif %}><span class="search-icon" aria-hidden="true"></span>課程查詢</a>
+            <a href="{{ url_for('portal.search') }}"{% if view == 'search' %} aria-current="page"{% elif view == 'detail' %} aria-current="location"{% endif %}><span class="search-icon" aria-hidden="true"></span>課程查詢</a>
             {% if student %}
                 {% for kind, icon in [('favorites', '♡'), ('schedule', '▦')] %}
                     <a href="{{ url_for('portal.library', kind=kind) }}"{% if view == kind %} aria-current="page"{% endif %}>
@@ -129,6 +139,9 @@
             <section id="course-search-results" aria-labelledby="results">
                 {% include "search_results_section.html" %}
             </section>
+        {% elif view == 'detail' %}
+            <p class="course-detail-back"><a class="course-detail-link" href="{{ return_url }}">← {{ return_label }}</a></p>
+            {% include "course_detail.html" %}
         {% elif view == 'schedule' %}
             {% if schedule_readonly %}
                 <p><a class="schedule-action-link" href="{{ url_for('portal.library', kind='schedule') }}">返回儲存紀錄</a></p>
@@ -156,6 +169,19 @@
         {% endif %}
     </main>
 </div>
+<dialog id="course-detail-dialog" class="course-detail-dialog" aria-labelledby="course-detail-dialog-title">
+    <header class="course-detail-dialog-header">
+        <h2 id="course-detail-dialog-title">課程詳細資訊</h2>
+        <form method="dialog">
+            <button type="submit" class="course-detail-close" aria-label="關閉課程詳細資訊" autofocus>×</button>
+        </form>
+    </header>
+    <div class="course-detail-dialog-body">
+        <p class="course-detail-status" role="status" hidden></p>
+        <div class="course-detail-content"></div>
+        <a class="course-detail-link course-detail-fallback" href="{{ url_for('portal.search') }}" hidden>開啟詳細頁 →</a>
+    </div>
+</dialog>
 {% if student %}
     <dialog id="conflict-dialog" class="results-dialog" aria-labelledby="conflict-title" aria-describedby="conflict-message">
         <h2 id="conflict-title">課程衝堂</h2>

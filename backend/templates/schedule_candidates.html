@@ -1,4 +1,5 @@
 {% from "schedule_controls.html" import schedule_control %}
+{% from "course_detail_link.html" import course_detail_link %}
 <ul class="planner-candidates" aria-label="可加入預排的課程">
     {% for course in candidates %}
         <li>
@@ -13,7 +14,10 @@
                 {% if course.teacher_name %}<small>{{ course.teacher_name }}</small>{% endif %}
                 {% if course.course_type %}<span class="course-strip-type">{{ course.course_type.split('(', 1)[0] }}</span>{% endif %}
             </div>
-            {{ schedule_control(course, course.id in scheduled_ids, csrf_token) }}
+            <div class="schedule-candidate-actions">
+                {{ schedule_control(course, course.id in scheduled_ids, csrf_token) }}
+                {{ course_detail_link(course, {'source': 'schedule'}) }}
+            </div>
         </li>
     {% endfor %}
 </ul>

@@ -1,0 +1,7 @@
+{% macro course_detail_link(course, args={}, compact=false) %}
+    <a class="course-detail-link{% if compact %} course-detail-link--compact{% endif %}"
+       href="{{ url_for('portal.course_detail', course_id=course.id, **args) }}"
+       data-course-detail aria-haspopup="dialog" aria-label="查看 {{ course.course_name }} 詳情">
+        {% if compact %}詳情{% else %}<span class="course-detail-link-label">查看詳情 <span aria-hidden="true">→</span></span>{% endif %}
+    </a>
+{% endmacro %}
