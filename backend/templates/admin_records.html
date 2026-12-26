@@ -31,7 +31,7 @@
                 <label>CSV 檔案 <input type="file" name="file" accept=".csv,text/csv" required></label>
                 <button type="submit">匯入 CSV</button>
             </form>
-            <p>此 CSV 僅為展示資料，不是學校正式 ePortfolio。只依完全相同的課程代碼配對，不依課名或部分代碼猜測。數字成績 60 分以上且代碼唯一對應才標示已修過；其餘未完成或待確認。</p>
+            <p>此 CSV 僅為展示資料，不是學校正式 ePortfolio。只依完全相同的課程代碼配對，不依課名或部分代碼猜測。數字成績 60 分以上標示「已通過」；只有課程代碼唯一精確對應時，學生的推薦課程才會標示「已修過」。無法解析的成績標示待確認。</p>
         </section>
         <section aria-labelledby="import-list-title">
             <h2 id="import-list-title">匯入批次</h2>
@@ -48,7 +48,7 @@
         <section aria-labelledby="records-title">
             <h2 id="records-title">紀錄明細（最多顯示最新 500 筆）</h2>
             <div class="table-scroll"><table><thead><tr><th>學生</th><th>學年／學期</th><th>課程代碼</th><th>課程名稱</th><th>成績</th><th>對應狀態</th><th>完成狀態</th></tr></thead><tbody>
-            {% for record in records %}<tr><td>{{ record.username }} · {{ record.name }}</td><td>{{ record.academic_year }} / {{ record.semester }}</td><td>{{ record.course_code }}</td><td>{{ record.course_name }}</td><td>{{ record.grade_text }}</td><td>{{ {'matched':'已對應','unmatched':'待確認','ambiguous':'待確認（代碼重複）'}[record.mapping_status] }}</td><td>{{ {'completed':'已修過','not_completed':'未完成','pending':'待確認'}[record.completion_status] }}</td></tr>{% else %}<tr><td colspan="7">尚無修課紀錄。</td></tr>{% endfor %}
+            {% for record in records %}<tr><td>{{ record.username }} · {{ record.name }}</td><td>{{ record.academic_year }} / {{ record.semester }}</td><td>{{ record.course_code }}</td><td>{{ record.course_name }}</td><td>{{ record.grade_text }}</td><td>{{ {'matched':'已對應','unmatched':'待確認','ambiguous':'待確認（代碼重複）'}[record.mapping_status] }}</td><td>{{ {'completed':'已通過','not_completed':'未完成','pending':'待確認'}[record.completion_status] }}</td></tr>{% else %}<tr><td colspan="7">尚無修課紀錄。</td></tr>{% endfor %}
             </tbody></table></div>
         </section>
     {% endif %}

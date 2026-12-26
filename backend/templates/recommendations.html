@@ -37,7 +37,7 @@
                 {% set course = item.course %}
                 <article class="recommendation-card">
                     <div class="recommendation-course">
-                        <h3>{{ course.course_name }}</h3>
+                        <h3>{{ course.course_name }}{% if course.id in completed_course_ids %}<span class="completed-course-badge">已修過</span>{% endif %}</h3>
                         <p>{{ course.course_code }} · {{ course.timetable_name or '班級未提供' }} · {{ course.credits }} 學分</p>
                         <p>{% if course.class_day in days %}星期{{ days[course.class_day] }}{% else %}上課日未提供{% endif %}{% if course.class_period %}｜第 {{ course.class_period }} 節{% endif %}{% if course.class_weeks %}｜{{ course.class_weeks }}{% endif %}</p>
                         <div class="recommendation-tags" aria-label="推薦依據">

@@ -1,3 +1,4 @@
+import io
 import os
 import secrets
 import sqlite3
@@ -29,7 +30,9 @@ sys.modules.setdefault("openpyxl.utils", openpyxl_utils_stub)
 import app as app_module
 import db as db_module
 from auth_utils import hash_password
+from migrate_admin_features import migrate_admin_features
 from migrate_user_roles import migrate_user_roles
+from routes.admin_records import parse_grade
 
 
 def temporary_password():
@@ -225,6 +228,81 @@ class RolePhaseOneTests(unittest.TestCase):
         result = client.get("/")
         self.assertIn('id="login-error-dialog"', result.get_data(as_text=True))
         self.assertIn("帳號或密碼錯誤", result.get_data(as_text=True))
+
+    def test_recommendations_mark_matched_passing_course_as_completed(self):
+        self.assertEqual(parse_grade("60"), (60.0, "completed"))
+        self.assertEqual(parse_grade("59"), (59.0, "not_completed"))
+        self.assertEqual(parse_grade("不及格"), (None, "pending"))
+        migrate_admin_features(self.database_path)
+        db = sqlite3.connect(self.database_path)
+        db.execute("""
+            INSERT INTO student_record_imports (student_id, imported_by, source_filename, row_count)
+            VALUES (?, ?, 'sample.csv', 1)
+        """, (self.student_id, self.user_ids["system_admin"]))
+        import_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        db.execute("""
+            INSERT INTO student_course_records (
+                import_id, student_id, academic_year, semester, course_code, course_name,
+                grade_text, grade_numeric, course_id, mapping_status, completion_status, source_row
+            ) VALUES (?, ?, '115', '1', '1001', '測試課程', '60', 60, ?, 'matched', 'completed', 2)
+        """, (import_id, self.student_id, self.course_id))
+        db.commit()
+        db.close()
+
+        student = self.login_api("student")
+        default_list = student.get("/recommendations")
+        self.assertNotIn("測試課程", default_list.get_data(as_text=True))
+        visible_list = student.get("/recommendations?include_completed=1")
+        self.assertIn("測試課程", visible_list.get_data(as_text=True))
+        self.assertIn("已修過", visible_list.get_data(as_text=True))
+
+    def test_import_shows_passing_grade_even_when_course_mapping_is_pending(self):
+        migrate_admin_features(self.database_path)
+        admin = self.login_api("system_admin")
+        admin.get("/admin/student-records")
+        with admin.session_transaction() as session:
+            csrf = session["account_form_token"]
+        csv_text = (
+            "學年,學期,課程類別,課別註記,課程代碼,課程名稱,開課班級,學分,成績\n"
+            "115,1,必修,,1001,測試課程,資一A,2,60\n"
+            "115,1,必修,,9999,未對應課程,資一A,2,75\n"
+            "115,1,必修,,9988,低分課程,資一A,2,59\n"
+            "115,1,必修,,9977,文字成績課程,資一A,2,通過\n"
+        )
+        response = admin.post("/admin/student-records/import", data={
+            "csrf_token": csrf,
+            "student_id": str(self.student_id),
+            "file": (io.BytesIO(csv_text.encode("utf-8")), "sample.csv"),
+        }, content_type="multipart/form-data")
+        self.assertEqual(response.status_code, 303)
+
+        db = sqlite3.connect(self.database_path)
+        statuses = dict(db.execute("""
+            SELECT course_code, completion_status FROM student_course_records
+            ORDER BY course_code
+        """).fetchall())
+        db.close()
+        self.assertEqual(statuses, {
+            "1001": "completed",
+            "9977": "pending",
+            "9988": "not_completed",
+            "9999": "completed",
+        })
+        db = sqlite3.connect(self.database_path)
+        db.execute("UPDATE student_course_records SET completion_status = 'pending'")
+        db.commit()
+        db.close()
+        rechecked = admin.post("/admin/student-records/recheck", data={"csrf_token": csrf})
+        self.assertEqual(rechecked.status_code, 303)
+        db = sqlite3.connect(self.database_path)
+        rechecked_statuses = dict(db.execute("""
+            SELECT course_code, completion_status FROM student_course_records
+            ORDER BY course_code
+        """).fetchall())
+        db.close()
+        self.assertEqual(rechecked_statuses, statuses)
+        admin_records_page = admin.get("/admin/student-records")
+        self.assertIn("已通過", admin_records_page.get_data(as_text=True))
 
     def test_only_system_admin_can_open_account_management(self):
         anonymous = self.app.test_client().get("/admin/accounts")

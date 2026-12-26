@@ -142,8 +142,6 @@ def import_csv():
             )
             course_id = matches[0]["id"] if len(matches) == 1 else None
             grade_numeric, completion_status = parse_grade(row["成績"])
-            if mapping_status != "matched":
-                completion_status = "pending"
             db.execute("""
                 INSERT INTO student_course_records (
                     import_id, student_id, academic_year, semester, course_category,
@@ -197,14 +195,13 @@ def recheck_mappings():
         mapping_status = "matched" if len(matches) == 1 else (
             "unmatched" if not matches else "ambiguous"
         )
-        completion_status = "pending"
+        grade = record["grade_numeric"]
+        completion_status = "pending" if grade is None else (
+            "completed" if grade >= 60 else "not_completed"
+        )
         course_id = None
         if len(matches) == 1:
             course_id = matches[0]["id"]
-            grade = record["grade_numeric"]
-            completion_status = "pending" if grade is None else (
-                "completed" if grade >= 60 else "not_completed"
-            )
         db.execute("""
             UPDATE student_course_records
             SET course_id = ?, mapping_status = ?, completion_status = ?

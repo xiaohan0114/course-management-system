@@ -362,7 +362,8 @@ def recommendations():
     return render_portal(
         "recommendations", recommendations=recommendations_list[:100],
         preferences=preferences, departments=DEPARTMENTS, categories=categories,
-        completed_count=len(completed_ids), include_completed=include_completed,
+        completed_count=len(completed_ids), completed_course_ids=completed_ids,
+        include_completed=include_completed,
     )
 
 
