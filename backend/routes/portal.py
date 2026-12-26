@@ -9,10 +9,11 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from werkzeug.datastructures import MultiDict
 
+from authz import current_user
 from course_metadata import get_course_metadata
 from db import get_db
 from routes.account_pages import form_token, valid_form_token
-from routes.auth import get_profile, login_account, logout
+from routes.auth import login_account, logout
 from routes.courses import find_course, query_courses
 
 
@@ -54,7 +55,7 @@ TIMETABLE_PROGRAM = re.compile(r"^(?:[休健助嬰幼生聽語護資運醫長高
 STUDENT_ENDPOINTS = {
     "portal.library", "portal.update_list", "portal.schedule_slot", "portal.clear_schedule",
     "portal.edit_schedule", "portal.save_schedule", "portal.view_schedule_record",
-    "portal.update_schedule_record",
+    "portal.update_schedule_record", "portal.recommendations",
 }
 SNAPSHOT_FIELDS = ("id", "course_code", "course_name", "timetable_name", "credits",
                    "class_day", "class_period", "class_weeks")
@@ -106,17 +107,12 @@ def load_student():
         request.endpoint in {"portal.update_list", "portal.schedule_slot"}
         and request.accept_mimetypes.best == "application/json"
     )
-    g.student = None
-    if "user_id" in session:
-        response, status = get_profile()
-        if status == 200:
-            profile = response.get_json()["data"]
-            if re.fullmatch(r"[0-9]{1,50}", profile["username"]):
-                g.student = profile
-        elif status >= 500:
-            abort(status)
+    g.user = current_user()
+    g.student = g.user if g.user and g.user["role"] == "student" else None
 
-    if request.endpoint in STUDENT_ENDPOINTS and not g.student:
+    if request.endpoint in STUDENT_ENDPOINTS and g.user and not g.student:
+        abort(403)
+    if request.endpoint in STUDENT_ENDPOINTS and not g.user:
         if g.list_json:
             return jsonify(message="登入已失效，請重新登入。"), 401
         flash("請先以學號登入。", "error")
@@ -136,9 +132,25 @@ def prevent_caching(response):
 
 def render_portal(view, **context):
     return render_template(
-        "portal.html", view=view, student=g.student, csrf_token=form_token(),
+        "portal.html", view=view, student=g.student, current_user=g.user,
+        csrf_token=form_token(),
         days=DAYS, **context,
     )
+
+
+def completed_course_ids(student_id):
+    db = get_db()
+    table = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'student_course_records'"
+    ).fetchone()
+    if not table:
+        return set()
+    rows = db.execute("""
+        SELECT DISTINCT course_id FROM student_course_records
+        WHERE student_id = ? AND mapping_status = 'matched'
+          AND completion_status = 'completed' AND course_id IS NOT NULL
+    """, (student_id,)).fetchall()
+    return {row["course_id"] for row in rows}
 
 
 def search_link_args(*, page=None):
@@ -243,6 +255,7 @@ def search(export=False):
     show_student_actions = g.student and courses["data"]
     favorite_ids = saved_course_ids("favorites") if show_student_actions else set()
     scheduled_ids = saved_course_ids("schedule") if show_student_actions else set()
+    completed_ids = completed_course_ids(g.student["id"]) if g.student else set()
     page, total_pages = courses["page"], courses["total_pages"]
     page_numbers = []
     if total_pages > 1:
@@ -251,12 +264,106 @@ def search(export=False):
     results = dict(courses=courses, query=query, detail_query=search_link_args(page=page),
                    pagination_query=search_link_args(page=1), page_numbers=page_numbers,
                    favorite_ids=favorite_ids, scheduled_ids=scheduled_ids,
+                   completed_course_ids=completed_ids,
                    no_results=status == 200 and not courses["total"] and bool(request.args))
     if request.headers.get("X-Course-Results") == "1":
         return render_template("search_results_section.html", view="search", days=DAYS,
                                student=g.student, csrf_token=form_token(), **results), status
     return render_portal("search", course_filters=course_filters, day_filter=day_filter,
                          period_times=PERIOD_TIMES, **results), status
+
+
+def recommendation_score(course, preferences, scheduled):
+    """Score only configured and evaluable criteria; return reasons for the card."""
+    weighted = []
+    reasons = []
+    metadata = get_course_metadata(course)
+    eligibility = metadata.get("eligibility")
+    if eligibility in (True, "eligible", "符合"):
+        weighted.append((25, 1))
+        reasons.append(("資格符合", "good"))
+    elif eligibility in (False, "ineligible", "不符合"):
+        weighted.append((25, 0))
+        reasons.append(("資格不符", "bad"))
+    else:
+        reasons.append(("資格待確認", "pending"))
+
+    department = preferences.get("department", "")
+    if department:
+        matches = any(course["timetable_name"].startswith(prefix)
+                      for prefix in DEPARTMENTS.get(department, ()))
+        weighted.append((20, int(matches)))
+        reasons.append(("本系課程" if matches else "非本系課程", "good" if matches else "neutral"))
+
+    category = preferences.get("category", "")
+    if category:
+        match = TIMETABLE_PROGRAM.match(course["timetable_name"] or "")
+        if category in PROGRAMS:
+            matches = bool(match and match[1] == PROGRAMS[category])
+        else:
+            actual_type = (course["course_type"] or "").split("(", 1)[0].strip()
+            matches = actual_type == category
+        weighted.append((25, int(matches)))
+        reasons.append(("符合學制／學程" if matches else "不符合學制／學程",
+                        "good" if matches else "neutral"))
+
+    day = preferences.get("class_day", "")
+    if day:
+        matches = course["class_day"] == day
+        weighted.append((15, int(matches)))
+        reasons.append(("符合時段偏好" if matches else "不符合時段偏好",
+                        "good" if matches else "neutral"))
+
+    conflicts = schedule_conflicts(course, scheduled)
+    weighted.append((15, int(not conflicts)))
+    reasons.append(("預排不衝堂" if not conflicts else "預排衝堂",
+                    "good" if not conflicts else "bad"))
+
+    denominator = sum(weight for weight, _ in weighted)
+    score = round(100 * sum(weight * value for weight, value in weighted) / denominator) if denominator else 0
+    return score, reasons, denominator, conflicts
+
+
+@portal.get("/recommendations")
+def recommendations():
+    if not g.student:
+        flash("請先以學生帳號登入，才能使用個人化課程推薦。", "error")
+        return redirect(url_for("account_pages.sign_in"), code=303)
+
+    preferences = {
+        "department": request.args.get("department", ""),
+        "category": request.args.get("category", ""),
+        "class_day": request.args.get("class_day", ""),
+    }
+    if preferences["department"] not in DEPARTMENTS:
+        preferences["department"] = ""
+    categories = {**PROGRAMS, **{value: value for value in COURSE_TYPES}}
+    if preferences["category"] not in categories:
+        preferences["category"] = ""
+    if preferences["class_day"] not in DAYS:
+        preferences["class_day"] = ""
+
+    db = get_db()
+    rows = db.execute("SELECT * FROM courses ORDER BY course_name, course_code, id").fetchall()
+    completed_ids = completed_course_ids(g.student["id"])
+    scheduled = saved_courses("schedule")
+    include_completed = request.args.get("include_completed") == "1"
+    recommendations_list = []
+    for course in rows:
+        if not include_completed and course["id"] in completed_ids:
+            continue
+        score, reasons, denominator, conflicts = recommendation_score(course, preferences, scheduled)
+        recommendations_list.append({
+            "course": course, "score": score, "reasons": reasons,
+            "denominator": denominator, "conflicts": conflicts,
+            "time_ranges": course_time_ranges(course["class_period"]),
+        })
+    recommendations_list.sort(key=lambda item: (-item["score"], item["course"]["course_code"], item["course"]["id"]))
+    return render_portal(
+        "recommendations", recommendations=recommendations_list[:100],
+        preferences=preferences, departments=DEPARTMENTS, categories=categories,
+        completed_count=len(completed_ids), include_completed=include_completed,
+    )
 
 
 @portal.get("/courses/<int:course_id>")
@@ -285,6 +392,15 @@ def course_detail(course_id):
     detail = dict(course=dict(course) if course is not None else None,
                   metadata=get_course_metadata(course) if course is not None else {},
                   times=course_time_ranges(course["class_period"]) if course is not None else "")
+    if course is not None and get_db().execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='course_rules'"
+    ).fetchone():
+        detail["course_rules"] = get_db().execute("""
+            SELECT rule_text FROM course_rules
+            WHERE course_id = ? AND is_active = 1 ORDER BY id
+        """, (course_id,)).fetchall()
+    else:
+        detail["course_rules"] = []
     if request.headers.get("X-Course-Detail") == "1":
         return render_template("course_detail.html", days=DAYS, **detail), status
     return render_portal("detail", return_url=return_url, return_label=return_label, **detail), status
@@ -295,7 +411,10 @@ def sign_in():
     student_number = request.form.get("username", "").strip()
     if re.fullmatch(r"[0-9]{1,50}", student_number):
         result, status = login_account(request.form)
-        if status != 200:
+        if status == 200 and result.get_json()["data"]["role"] != "student":
+            logout()
+            flash("請使用學生帳號登入此入口。", "login-error")
+        elif status != 200:
             flash(result.get_json()["message"], "login-error" if status == 401 else "error")
     else:
         flash("請輸入數字學號。", "error")

@@ -1,0 +1,60 @@
+<p class="recommendation-intro">依你選擇的課程條件、個人預排課表與修課紀錄，整理適合優先查看的課程。</p>
+
+<form class="recommendation-filters" method="get" action="{{ url_for('portal.recommendations') }}">
+    <label>系所偏好
+        <select name="department">
+            <option value="">不限系所</option>
+            {% for name in departments %}<option value="{{ name }}"{% if preferences.department == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>課程類別／學程
+        <select name="category">
+            <option value="">不限類別</option>
+            {% for name in categories %}<option value="{{ name }}"{% if preferences.category == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>上課日偏好
+        <select name="class_day">
+            <option value="">不限日期</option>
+            {% for value, day in days.items() %}<option value="{{ value }}"{% if preferences.class_day == value %} selected{% endif %}>星期{{ day }}</option>{% endfor %}
+        </select>
+    </label>
+    <label class="recommendation-completed-toggle">
+        <input type="checkbox" name="include_completed" value="1"{% if include_completed %} checked{% endif %}>
+        顯示已修過課程
+    </label>
+    <button type="submit">更新推薦</button>
+</form>
+
+<section class="recommendation-results" aria-labelledby="recommendation-results-title">
+    <header class="recommendation-results-heading">
+        <div><h2 id="recommendation-results-title">推薦結果</h2><p>依符合程度排序，最多顯示 100 門課程</p></div>
+        {% if completed_count and not include_completed %}<span class="recommendation-note">已略過 {{ completed_count }} 門已修過課程</span>{% endif %}
+    </header>
+    {% if recommendations %}
+        <div class="recommendation-list">
+            {% for item in recommendations %}
+                {% set course = item.course %}
+                <article class="recommendation-card">
+                    <div class="recommendation-course">
+                        <h3>{{ course.course_name }}</h3>
+                        <p>{{ course.course_code }} · {{ course.timetable_name or '班級未提供' }} · {{ course.credits }} 學分</p>
+                        <p>{% if course.class_day in days %}星期{{ days[course.class_day] }}{% else %}上課日未提供{% endif %}{% if course.class_period %}｜第 {{ course.class_period }} 節{% endif %}{% if course.class_weeks %}｜{{ course.class_weeks }}{% endif %}</p>
+                        <div class="recommendation-tags" aria-label="推薦依據">
+                            {% for label, status in item.reasons %}<span class="recommendation-tag recommendation-tag--{{ status }}">{{ label }}</span>{% endfor %}
+                        </div>
+                    </div>
+                    <div class="recommendation-score">
+                        <strong>{{ item.score }}<small> / 100</small></strong>
+                        <span>依可評估權重 {{ item.denominator }} / 100 計算</span>
+                        {% if item.conflicts %}<span class="recommendation-conflict">與預排課表 {{ item.conflicts|length }} 門課衝堂</span>{% else %}<span>目前預排課表不衝堂</span>{% endif %}
+                        <a class="course-detail-link course-detail-link--compact" href="{{ url_for('portal.course_detail', course_id=course.id) }}" data-course-detail aria-haspopup="dialog">查看詳情 →</a>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="recommendation-empty">目前沒有符合條件的課程。你可以調整篩選條件，或勾選「顯示已修過課程」。</p>
+    {% endif %}
+</section>
+<p class="recommendation-disclaimer">計分權重：修課資格 25、系所 20、類別／學程 25、時段 15、預排不衝堂 15。未設定或資料不足的條件不納入共同分母。課程資料目前沒有獨立學期欄位，因此此頁依資料庫現有課程提供推薦。</p>

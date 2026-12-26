@@ -30,7 +30,7 @@ def create_student(student_number, name):
     try:
         with db:
             db.execute(
-                "INSERT INTO users (username, name, email, password_hash) VALUES (?, ?, ?, ?)",
+                "INSERT INTO users (username, role, name, email, password_hash) VALUES (?, 'student', ?, ?, ?)",
                 (student_number, name, f"{student_number}@student.invalid", password_hash),
             )
     except sqlite3.IntegrityError as error:

@@ -66,3 +66,28 @@ if (-not (Test-Path -LiteralPath .env)) {
 - [課程查詢首頁](http://127.0.0.1:5053/)
 - [課程查詢 API](http://127.0.0.1:5053/api/courses)
 - [系統健康檢查](http://127.0.0.1:5053/api/health)
+
+
+## 本機／測試環境的角色初始化
+
+角色功能上線前，先在本機或測試資料庫執行：
+
+    .\.venv\Scripts\python.exe database\migrate_user_roles.py
+
+此程式只新增角色欄位，既有帳號預設為學生，不重建使用者資料。
+
+完成遷移後，可透過 Flask CLI 互動建立第一位系統管理者；初始密碼會以隱藏輸入方式詢問，不需寫在命令列或程式碼中：
+
+    .\.venv\Scripts\python.exe -m flask --app backend/app.py bootstrap-system-admin system_admin_account "系統管理者"
+
+此命令只會在尚無啟用中的系統管理者時建立新帳號，且不會把既有學生帳號升級。請先在本機或測試環境驗證遷移與登入權限，再另行安排部署程序。
+
+### 修課紀錄與課程管理
+
+角色欄位遷移及首次系統管理者建立後，在本機或測試資料庫執行一次：
+
+    .\.venv\Scripts\python.exe database\migrate_admin_features.py
+
+系統管理者可在「學生修課紀錄」頁選擇學生並匯入 UTF-8 CSV。CSV 是展示資料，不是學校正式 ePortfolio。課程只依唯一且完全相同的課程代碼配對；無對應或重複代碼會保留為待確認。數字成績至少 60 分且課程代碼唯一對應才會顯示「已修過」。
+
+課程管理者可在管理工作台新增、編輯課程、匯入 CSV，並維護顯示於課程詳情的修課規則說明。課程 CSV 欄位依序為 `course_code, teacher_name, course_name, credits, class_weeks, course_type, classroom, class_day, class_period, timetable_name`。匯入只新增資料，不會覆蓋或刪除既有課程。
