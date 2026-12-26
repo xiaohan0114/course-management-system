@@ -191,12 +191,12 @@ class RolePhaseOneTests(unittest.TestCase):
         paths = {
             "student": "/",
             "system_admin": "/admin/accounts",
-            "course_manager": "/manager/",
+            "course_manager": "/manager/courses",
         }
         for role, expected_path in paths.items():
             with self.subTest(role=role):
                 client = self.app.test_client()
-                client.get("/login")
+                client.get("/login", follow_redirects=True)
                 with client.session_transaction() as session:
                     csrf = session["account_form_token"]
                 username, password = self.credentials[role]
@@ -206,6 +206,26 @@ class RolePhaseOneTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 303)
                 self.assertEqual(response.headers["Location"], expected_path)
 
+    def test_homepage_is_shared_login_and_invalid_login_shows_error_there(self):
+        client = self.app.test_client()
+        homepage = client.get("/")
+        self.assertEqual(homepage.status_code, 200)
+        self.assertIn("帳號／學號", homepage.get_data(as_text=True))
+        self.assertIn('action="/login"', homepage.get_data(as_text=True))
+        with client.session_transaction() as session:
+            csrf = session["account_form_token"]
+
+        failed = client.post("/login", data={
+            "csrf_token": csrf,
+            "username": self.credentials["student"][0],
+            "password": "wrong-test-password",
+        })
+        self.assertEqual(failed.status_code, 303)
+        self.assertEqual(failed.headers["Location"], "/")
+        result = client.get("/")
+        self.assertIn('id="login-error-dialog"', result.get_data(as_text=True))
+        self.assertIn("帳號或密碼錯誤", result.get_data(as_text=True))
+
     def test_only_system_admin_can_open_account_management(self):
         anonymous = self.app.test_client().get("/admin/accounts")
         self.assertEqual(anonymous.status_code, 302)
@@ -213,6 +233,9 @@ class RolePhaseOneTests(unittest.TestCase):
         self.assertEqual(self.login_api("system_admin").get("/admin/accounts").status_code, 200)
         self.assertEqual(self.login_api("course_manager").get("/admin/accounts").status_code, 403)
         self.assertEqual(self.login_api("student").get("/admin/accounts").status_code, 403)
+        manager_home = self.login_api("course_manager").get("/manager/")
+        self.assertEqual(manager_home.status_code, 303)
+        self.assertTrue(manager_home.headers["Location"].endswith("/manager/courses"))
         self.assertEqual(self.login_api("student").get("/manager/").status_code, 403)
         self.assertEqual(self.login_api("system_admin").get("/manager/").status_code, 403)
 
@@ -234,7 +257,9 @@ class RolePhaseOneTests(unittest.TestCase):
 
     def test_role_change_invalidates_old_session(self):
         manager_client = self.login_api("course_manager")
-        self.assertEqual(manager_client.get("/manager/").status_code, 200)
+        home = manager_client.get("/manager/")
+        self.assertEqual(home.status_code, 303)
+        self.assertTrue(home.headers["Location"].endswith("/manager/courses"))
         admin_client = self.login_api("system_admin")
         csrf = self.csrf_token(admin_client)
         response = admin_client.post(
@@ -248,7 +273,9 @@ class RolePhaseOneTests(unittest.TestCase):
 
     def test_deactivation_invalidates_session_and_blocks_new_login(self):
         manager_client = self.login_api("course_manager")
-        self.assertEqual(manager_client.get("/manager/").status_code, 200)
+        home = manager_client.get("/manager/")
+        self.assertEqual(home.status_code, 303)
+        self.assertTrue(home.headers["Location"].endswith("/manager/courses"))
         admin_client = self.login_api("system_admin")
         csrf = self.csrf_token(admin_client)
         response = admin_client.post(

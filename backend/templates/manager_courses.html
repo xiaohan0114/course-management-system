@@ -8,11 +8,10 @@
 </head>
 <body>
 <header class="site-header">
-    <a class="brand" href="{{ url_for('role_home.manager_home') }}"><span><small>課程管理者</small><strong>課程資料管理</strong></span></a>
+    <a class="brand" href="{{ url_for('course_management.courses') }}"><span><small>課程管理者</small><strong>課程資料管理</strong></span></a>
     <form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary-button" type="submit">登出</button></form>
 </header>
 <main class="admin-page">
-    <p><a href="{{ url_for('role_home.manager_home') }}">回管理工作台</a></p>
     <h1>課程資料管理</h1>
     {% for category, message in get_flashed_messages(with_categories=true) %}<p class="notice {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>{% endfor %}
     {% if migration_needed %}<p class="notice error">課程規則資料表尚未建立，請在本機／測試資料庫執行管理功能遷移。</p>{% endif %}

@@ -1,4 +1,4 @@
-from flask import Blueprint, abort, redirect, render_template, url_for
+from flask import Blueprint, abort, redirect, url_for
 
 from authz import current_user
 
@@ -13,4 +13,4 @@ def manager_home():
         return redirect(url_for("account_pages.sign_in"))
     if user["role"] != "course_manager":
         abort(403)
-    return render_template("course_manager_home.html", current_user=user)
+    return redirect(url_for("course_management.courses"), code=303)

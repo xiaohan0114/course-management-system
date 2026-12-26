@@ -252,7 +252,7 @@ if (courseDetailDialog?.showModal) {
 
 const loginErrorDialog = document.querySelector("#login-error-dialog");
 if (loginErrorDialog?.showModal) {
-    loginErrorDialog.addEventListener("close", () => document.querySelector("#student-number")?.focus());
+    loginErrorDialog.addEventListener("close", () => document.querySelector("#account-username")?.focus());
     loginErrorDialog.showModal();
 }
 

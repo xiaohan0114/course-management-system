@@ -579,8 +579,8 @@ def get_profile():
     # 10-2. 確認使用者是否登入
 
     if user_id is None:
-
-        session.clear()
+        # Keep non-auth session state such as login flashes and form tokens.
+        session.pop("session_version", None)
 
         return jsonify({
             "success": False,

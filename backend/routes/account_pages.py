@@ -54,9 +54,9 @@ def account_form(title, submit, destination, fields):
             destination = {
                 "student": "portal.search",
                 "system_admin": "system_admin.accounts",
-                "course_manager": "role_home.manager_home",
+                "course_manager": "course_management.courses",
             }.get(role, destination)
-            return redirect(url_for(destination), code=303)
+            return redirect(url_for(destination), code=303), 303
         error = result.get_json()["message"]
         values = {
             name: request.form.get(name, "")
@@ -83,10 +83,20 @@ USERNAME = ("username", "帳號", "text", "username", 50)
 
 @account_pages.route("/login", methods=["GET", "POST"])
 def sign_in():
-    return account_form("登入", login_user, "account_pages.profile", (
+    if request.method == "GET":
+        return redirect(url_for("portal.search"), code=303)
+
+    response, status = account_form("登入", login_user, "account_pages.profile", (
         USERNAME,
         ("password", "密碼", "password", "current-password", 128),
     ))
+    if status >= 400:
+        if status == 401:
+            flash("帳號或密碼錯誤。", "login-error")
+        else:
+            flash("登入資料格式錯誤，請確認帳號後再試一次。", "error")
+        return redirect(url_for("portal.search"), code=303)
+    return response, status
 
 
 @account_pages.get("/account")
