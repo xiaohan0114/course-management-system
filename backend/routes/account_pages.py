@@ -1,9 +1,8 @@
-import re
 from secrets import compare_digest, token_urlsafe
 
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
 
-from routes.auth import get_profile, login_account, logout
+from routes.auth import get_profile, login_account, logout, validate_username
 
 
 account_pages = Blueprint("account_pages", __name__)
@@ -51,6 +50,12 @@ def account_form(title, submit, destination, fields):
     if request.method == "POST":
         result, status = submit(request.form)
         if 200 <= status < 300:
+            role = result.get_json().get("data", {}).get("role")
+            destination = {
+                "student": "portal.search",
+                "system_admin": "system_admin.accounts",
+                "course_manager": "role_home.manager_home",
+            }.get(role, destination)
             return redirect(url_for(destination), code=303)
         error = result.get_json()["message"]
         values = {
@@ -65,18 +70,20 @@ def account_form(title, submit, destination, fields):
     ), status
 
 
-def login_student(data):
-    if not re.fullmatch(r"[0-9]{1,50}", data.get("username", "").strip()):
-        return jsonify({"message": "請輸入數字學號。"}), 400
+def login_user(data):
+    username = data.get("username", "").strip()
+    is_valid, message = validate_username(username)
+    if not is_valid:
+        return jsonify({"message": message}), 400
     return login_account(data)
 
 
-USERNAME = ("username", "學號", "text", "username", 50)
+USERNAME = ("username", "帳號", "text", "username", 50)
 
 
 @account_pages.route("/login", methods=["GET", "POST"])
 def sign_in():
-    return account_form("登入", login_student, "account_pages.profile", (
+    return account_form("登入", login_user, "account_pages.profile", (
         USERNAME,
         ("password", "密碼", "password", "current-password", 128),
     ))

@@ -26,9 +26,9 @@
         <span><small>國立臺北護理健康大學</small><strong>課程查詢系統</strong></span>
     </a>
     <div class="student-account">
-        {% if student %}
-            <span class="avatar" aria-hidden="true">{{ student.name[0] }}</span>
-            <strong>{{ student.name[0] }}同學</strong>
+        {% if current_user %}
+            <span class="avatar" aria-hidden="true">{{ current_user.name[0] }}</span>
+            <strong>{{ current_user.name[0] }}{{ {'student': '同學', 'system_admin': '系統管理者', 'course_manager': '課程管理者'}[current_user.role] }}</strong>
             <form method="post" action="{{ url_for('portal.sign_out') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button class="secondary-button" type="submit">登出</button>
@@ -41,7 +41,7 @@
 </header>
 <div class="layout{% if view == 'schedule' %} layout--planner{% endif %}">
     <aside class="sidebar">
-        {% if not student %}
+        {% if not current_user %}
             <form class="login" method="post" action="{{ url_for('portal.sign_in') }}" aria-labelledby="login-title">
                 <h2 id="login-title">學生登入</h2>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -55,6 +55,7 @@
                 <small id="password-hint">初始密碼為身分證字號後六碼</small>
                 <button type="submit">登入</button>
             </form>
+            <p><a href="{{ url_for('account_pages.sign_in') }}">管理者或其他帳號登入</a></p>
         {% endif %}
         <nav aria-label="課程功能">
             <a href="{{ url_for('portal.search') }}"{% if view == 'search' %} aria-current="page"{% elif view == 'detail' %} aria-current="location"{% endif %}><span class="search-icon" aria-hidden="true"></span>課程查詢</a>
@@ -64,6 +65,10 @@
                         <span class="nav-icon" aria-hidden="true">{{ icon }}</span>{{ titles[kind] }}
                     </a>
                 {% endfor %}
+            {% elif current_user and current_user.role == 'system_admin' %}
+                <a href="{{ url_for('system_admin.accounts') }}">帳號與角色管理</a>
+            {% elif current_user and current_user.role == 'course_manager' %}
+                <a href="{{ url_for('role_home.manager_home') }}">課程管理者首頁</a>
             {% endif %}
         </nav>
     </aside>

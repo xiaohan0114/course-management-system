@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>課程管理者｜北護課程查詢系統</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="{{ url_for('role_home.manager_home') }}">
+        <span><small>課程管理者</small><strong>管理工作台</strong></span>
+    </a>
+    <form method="post" action="{{ url_for('portal.sign_out') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="secondary-button" type="submit">登出</button>
+    </form>
+</header>
+<main class="admin-page">
+    <h1>{{ current_user.name }}，您好</h1>
+    <p>課程資料管理、課程匯入與修課規則設定會在後續階段開發。</p>
+    <p>課程管理者無法存取學生個人修課紀錄。</p>
+</main>
+</body>
+</html>

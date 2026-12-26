@@ -267,12 +267,13 @@ def register_account(data):
             """
             INSERT INTO users (
                 username,
+                role,
                 password_hash,
                 name,
                 email,
                 is_active
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, 'student', ?, ?, ?, ?)
             """,
             (
                 username,
@@ -297,6 +298,7 @@ def register_account(data):
                 "username": username,
                 "name": name,
                 "email": email,
+                "role": "student",
                 "is_active": True
             }
         }), 201
@@ -422,6 +424,7 @@ def login_account(data):
             SELECT
                 id,
                 username,
+                role,
                 password_hash,
                 name,
                 email,
@@ -524,6 +527,7 @@ def login_account(data):
                 "username": user["username"],
                 "name": user["name"],
                 "email": user["email"],
+                "role": user["role"],
                 "is_active": bool(user["is_active"])
             }
         })
@@ -613,6 +617,7 @@ def get_profile():
             SELECT
                 id,
                 username,
+                role,
                 name,
                 email,
                 is_active,
@@ -677,6 +682,7 @@ def get_profile():
                 "username": user["username"],
                 "name": user["name"],
                 "email": user["email"],
+                "role": user["role"],
                 "is_active": bool(user["is_active"]),
                 "created_at": user["created_at"],
                 "updated_at": user["updated_at"],

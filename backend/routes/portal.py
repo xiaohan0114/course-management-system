@@ -9,10 +9,11 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from werkzeug.datastructures import MultiDict
 
+from authz import current_user
 from course_metadata import get_course_metadata
 from db import get_db
 from routes.account_pages import form_token, valid_form_token
-from routes.auth import get_profile, login_account, logout
+from routes.auth import login_account, logout
 from routes.courses import find_course, query_courses
 
 
@@ -106,17 +107,12 @@ def load_student():
         request.endpoint in {"portal.update_list", "portal.schedule_slot"}
         and request.accept_mimetypes.best == "application/json"
     )
-    g.student = None
-    if "user_id" in session:
-        response, status = get_profile()
-        if status == 200:
-            profile = response.get_json()["data"]
-            if re.fullmatch(r"[0-9]{1,50}", profile["username"]):
-                g.student = profile
-        elif status >= 500:
-            abort(status)
+    g.user = current_user()
+    g.student = g.user if g.user and g.user["role"] == "student" else None
 
-    if request.endpoint in STUDENT_ENDPOINTS and not g.student:
+    if request.endpoint in STUDENT_ENDPOINTS and g.user and not g.student:
+        abort(403)
+    if request.endpoint in STUDENT_ENDPOINTS and not g.user:
         if g.list_json:
             return jsonify(message="登入已失效，請重新登入。"), 401
         flash("請先以學號登入。", "error")
@@ -136,7 +132,8 @@ def prevent_caching(response):
 
 def render_portal(view, **context):
     return render_template(
-        "portal.html", view=view, student=g.student, csrf_token=form_token(),
+        "portal.html", view=view, student=g.student, current_user=g.user,
+        csrf_token=form_token(),
         days=DAYS, **context,
     )
 
@@ -295,7 +292,10 @@ def sign_in():
     student_number = request.form.get("username", "").strip()
     if re.fullmatch(r"[0-9]{1,50}", student_number):
         result, status = login_account(request.form)
-        if status != 200:
+        if status == 200 and result.get_json()["data"]["role"] != "student":
+            logout()
+            flash("請使用學生帳號登入此入口。", "login-error")
+        elif status != 200:
             flash(result.get_json()["message"], "login-error" if status == 401 else "error")
     else:
         flash("請輸入數字學號。", "error")

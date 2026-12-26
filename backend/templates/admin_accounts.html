@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>帳號與角色管理｜北護課程查詢系統</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="{{ url_for('system_admin.accounts') }}">
+        <span><small>系統管理者</small><strong>帳號與角色管理</strong></span>
+    </a>
+    <form method="post" action="{{ url_for('portal.sign_out') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="secondary-button" type="submit">登出</button>
+    </form>
+</header>
+<main class="admin-page">
+    <h1>帳號與角色管理</h1>
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p class="notice {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+    {% endfor %}
+    <section aria-labelledby="create-account-title">
+        <h2 id="create-account-title">建立獨立帳號</h2>
+        <form method="post" action="{{ url_for('system_admin.create_account') }}" class="admin-account-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label>帳號 <input name="username" maxlength="50" required autocomplete="off"></label>
+            <label>姓名 <input name="name" maxlength="50" required></label>
+            <label>電子郵件 <input name="email" type="email" maxlength="254" required></label>
+            <label>角色
+                <select name="role" required>
+                    {% for role in roles %}<option value="{{ role }}">{{ {'student': '學生', 'course_manager': '課程管理者', 'system_admin': '系統管理者'}[role] }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>初始密碼 <input name="password" type="password" maxlength="128" required autocomplete="new-password"></label>
+            <button type="submit">建立帳號</button>
+        </form>
+        <p>密碼至少需有英文大小寫及特殊符號。此介面不會顯示或記錄密碼。</p>
+    </section>
+    <section aria-labelledby="account-list-title">
+        <h2 id="account-list-title">現有帳號</h2>
+        <div class="admin-account-list">
+            {% for account in accounts %}
+                <article class="admin-account">
+                    <div>
+                        <strong>{{ account.name }}</strong>
+                        <span>{{ account.username }} · {{ account.email }}</span>
+                        <span>目前角色：{{ {'student': '學生', 'course_manager': '課程管理者', 'system_admin': '系統管理者'}[account.role] }}</span>
+                        <span>狀態：{{ '啟用' if account.is_active else '停用' }}</span>
+                    </div>
+                    <form method="post" action="{{ url_for('system_admin.update_account', user_id=account.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <label>角色
+                            <select name="role">
+                                {% for role in roles %}
+                                    <option value="{{ role }}"{% if account.role == role %} selected{% endif %}>{{ {'student': '學生', 'course_manager': '課程管理者', 'system_admin': '系統管理者'}[role] }}</option>
+                                {% endfor %}
+                            </select>
+                        </label>
+                        <label>狀態
+                            <select name="is_active">
+                                <option value="1"{% if account.is_active %} selected{% endif %}>啟用</option>
+                                <option value="0"{% if not account.is_active %} selected{% endif %}>停用</option>
+                            </select>
+                        </label>
+                        <button type="submit">儲存設定</button>
+                    </form>
+                </article>
+            {% else %}
+                <p>目前沒有帳號。</p>
+            {% endfor %}
+        </div>
+    </section>
+</main>
+</body>
+</html>

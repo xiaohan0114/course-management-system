@@ -10,7 +10,7 @@
     <main class="account">
         <header>
             <p class="brand">北護課程查詢系統</p>
-            <h1>{{ profile.name[0] ~ "同學" if profile else title }}</h1>
+            <h1>{{ profile.name if profile else title }}</h1>
             {% if fields %}<p>訪客</p>{% endif %}
         </header>
         {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}

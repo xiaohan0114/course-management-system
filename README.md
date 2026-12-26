@@ -66,3 +66,18 @@ if (-not (Test-Path -LiteralPath .env)) {
 - [課程查詢首頁](http://127.0.0.1:5053/)
 - [課程查詢 API](http://127.0.0.1:5053/api/courses)
 - [系統健康檢查](http://127.0.0.1:5053/api/health)
+
+
+## 本機／測試環境的角色初始化
+
+角色功能上線前，先在本機或測試資料庫執行：
+
+    .\.venv\Scripts\python.exe database\migrate_user_roles.py
+
+此程式只新增角色欄位，既有帳號預設為學生，不重建使用者資料。
+
+完成遷移後，可透過 Flask CLI 互動建立第一位系統管理者；初始密碼會以隱藏輸入方式詢問，不需寫在命令列或程式碼中：
+
+    .\.venv\Scripts\python.exe -m flask --app backend/app.py bootstrap-system-admin system_admin_account "系統管理者"
+
+此命令只會在尚無啟用中的系統管理者時建立新帳號，且不會把既有學生帳號升級。請先在本機或測試環境驗證遷移與登入權限，再另行安排部署程序。
