@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    {% set titles = {'search': '課程查詢', 'favorites': '收藏清單', 'schedule': '課表預排', 'detail': '課程詳細'} %}
+    {% set titles = {'search': '課程查詢', 'favorites': '收藏清單', 'schedule': '課表預排', 'detail': '課程詳細', 'recommendations': '個人化推薦'} %}
     <title>{{ titles[view] }}｜北護課程查詢系統</title>
     {% if view == 'search' %}
         {% set description = '查詢北護課程、教師與上課時段，並匯出 Excel。學生登入後可收藏課程及預排每週課表。' %}
@@ -65,6 +65,7 @@
                         <span class="nav-icon" aria-hidden="true">{{ icon }}</span>{{ titles[kind] }}
                     </a>
                 {% endfor %}
+                <a href="{{ url_for('portal.recommendations') }}"{% if view == 'recommendations' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">✦</span>個人化推薦</a>
             {% elif current_user and current_user.role == 'system_admin' %}
                 <a href="{{ url_for('system_admin.accounts') }}">帳號與角色管理</a>
             {% elif current_user and current_user.role == 'course_manager' %}
@@ -168,6 +169,8 @@
                     </form>
                 </dialog>
             {% endif %}
+        {% elif view == 'recommendations' %}
+            {% include "recommendations.html" %}
         {% else %}
             {% set visible_courses = saved %}
             {% include "portal_courses.html" %}

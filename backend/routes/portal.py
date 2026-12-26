@@ -55,7 +55,7 @@ TIMETABLE_PROGRAM = re.compile(r"^(?:[休健助嬰幼生聽語護資運醫長高
 STUDENT_ENDPOINTS = {
     "portal.library", "portal.update_list", "portal.schedule_slot", "portal.clear_schedule",
     "portal.edit_schedule", "portal.save_schedule", "portal.view_schedule_record",
-    "portal.update_schedule_record",
+    "portal.update_schedule_record", "portal.recommendations",
 }
 SNAPSHOT_FIELDS = ("id", "course_code", "course_name", "timetable_name", "credits",
                    "class_day", "class_period", "class_weeks")
@@ -271,6 +271,99 @@ def search(export=False):
                                student=g.student, csrf_token=form_token(), **results), status
     return render_portal("search", course_filters=course_filters, day_filter=day_filter,
                          period_times=PERIOD_TIMES, **results), status
+
+
+def recommendation_score(course, preferences, scheduled):
+    """Score only configured and evaluable criteria; return reasons for the card."""
+    weighted = []
+    reasons = []
+    metadata = get_course_metadata(course)
+    eligibility = metadata.get("eligibility")
+    if eligibility in (True, "eligible", "符合"):
+        weighted.append((25, 1))
+        reasons.append(("資格符合", "good"))
+    elif eligibility in (False, "ineligible", "不符合"):
+        weighted.append((25, 0))
+        reasons.append(("資格不符", "bad"))
+    else:
+        reasons.append(("資格待確認", "pending"))
+
+    department = preferences.get("department", "")
+    if department:
+        matches = any(course["timetable_name"].startswith(prefix)
+                      for prefix in DEPARTMENTS.get(department, ()))
+        weighted.append((20, int(matches)))
+        reasons.append(("本系課程" if matches else "非本系課程", "good" if matches else "neutral"))
+
+    category = preferences.get("category", "")
+    if category:
+        match = TIMETABLE_PROGRAM.match(course["timetable_name"] or "")
+        if category in PROGRAMS:
+            matches = bool(match and match[1] == PROGRAMS[category])
+        else:
+            actual_type = (course["course_type"] or "").split("(", 1)[0].strip()
+            matches = actual_type == category
+        weighted.append((25, int(matches)))
+        reasons.append(("符合學制／學程" if matches else "不符合學制／學程",
+                        "good" if matches else "neutral"))
+
+    day = preferences.get("class_day", "")
+    if day:
+        matches = course["class_day"] == day
+        weighted.append((15, int(matches)))
+        reasons.append(("符合時段偏好" if matches else "不符合時段偏好",
+                        "good" if matches else "neutral"))
+
+    conflicts = schedule_conflicts(course, scheduled)
+    weighted.append((15, int(not conflicts)))
+    reasons.append(("預排不衝堂" if not conflicts else "預排衝堂",
+                    "good" if not conflicts else "bad"))
+
+    denominator = sum(weight for weight, _ in weighted)
+    score = round(100 * sum(weight * value for weight, value in weighted) / denominator) if denominator else 0
+    return score, reasons, denominator, conflicts
+
+
+@portal.get("/recommendations")
+def recommendations():
+    if not g.student:
+        flash("請先以學生帳號登入，才能使用個人化課程推薦。", "error")
+        return redirect(url_for("account_pages.sign_in"), code=303)
+
+    preferences = {
+        "department": request.args.get("department", ""),
+        "category": request.args.get("category", ""),
+        "class_day": request.args.get("class_day", ""),
+    }
+    if preferences["department"] not in DEPARTMENTS:
+        preferences["department"] = ""
+    categories = {**PROGRAMS, **{value: value for value in COURSE_TYPES}}
+    if preferences["category"] not in categories:
+        preferences["category"] = ""
+    if preferences["class_day"] not in DAYS:
+        preferences["class_day"] = ""
+
+    db = get_db()
+    rows = db.execute("SELECT * FROM courses ORDER BY course_name, course_code, id").fetchall()
+    completed_ids = completed_course_ids(g.student["id"])
+    scheduled = saved_courses("schedule")
+    include_completed = request.args.get("include_completed") == "1"
+    recommendations_list = []
+    for course in rows:
+        if not include_completed and course["id"] in completed_ids:
+            continue
+        score, reasons, denominator, conflicts = recommendation_score(course, preferences, scheduled)
+        recommendations_list.append({
+            "course": course, "score": score, "reasons": reasons,
+            "denominator": denominator, "conflicts": conflicts,
+            "time_ranges": course_time_ranges(course["class_period"]),
+        })
+    recommendations_list.sort(key=lambda item: (-item["score"], item["course"]["course_code"], item["course"]["id"]))
+    return render_portal(
+        "recommendations", recommendations=recommendations_list[:100],
+        preferences=preferences, departments=DEPARTMENTS, categories=categories,
+        completed_count=len(completed_ids), include_completed=include_completed,
+    )
 
 
 @portal.get("/courses/<int:course_id>")

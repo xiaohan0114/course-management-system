@@ -612,7 +612,40 @@ tbody tr:last-child > * { border-bottom: 0; }
 .admin-row-form button { min-height: 2.35rem; }
 .admin-empty { padding: 1.5rem !important; color: #75877c; text-align: center !important; }
 
+/* Student course recommendations */
+.recommendation-intro { margin: -0.35rem 0 1.2rem; color: var(--muted); }
+.recommendation-filters { display: grid; grid-template-columns: repeat(3, minmax(9rem, 1fr)) auto auto; gap: 0.75rem; align-items: end; padding: 1rem; border: 1px solid var(--border); border-radius: 0.7rem; background: white; }
+.recommendation-filters > label:not(.recommendation-completed-toggle) { display: grid; gap: 0.35rem; color: var(--muted); font-size: 0.84rem; font-weight: 650; }
+.recommendation-filters select { width: 100%; min-width: 0; }
+.recommendation-completed-toggle { display: flex; align-items: center; gap: 0.4rem; min-height: 2.65rem; color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
+.recommendation-completed-toggle input { width: 1rem; height: 1rem; accent-color: var(--accent); }
+.recommendation-results { margin-top: 1.4rem; }
+.recommendation-results-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.65rem; }
+.recommendation-results-heading h2 { margin: 0; font-size: 1.2rem; }
+.recommendation-results-heading p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.82rem; }
+.recommendation-note { padding: 0.35rem 0.65rem; border: 1px solid var(--border); border-radius: 0.4rem; color: var(--muted); font-size: 0.8rem; }
+.recommendation-list { display: grid; gap: 0.7rem; }
+.recommendation-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 12rem); gap: 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: 0.7rem; background: white; }
+.recommendation-course h3 { margin: 0; color: #1d4938; font-size: 1.05rem; }
+.recommendation-course p { margin: 0.25rem 0; color: var(--muted); font-size: 0.82rem; }
+.recommendation-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.6rem; }
+.recommendation-tag { padding: 0.18rem 0.5rem; border-radius: 999px; background: #e8f3eb; color: #286344; font-size: 0.75rem; }
+.recommendation-tag--neutral { background: #f0f3f0; color: #63766b; }
+.recommendation-tag--pending { background: #fff2d9; color: #795616; }
+.recommendation-tag--bad { background: #fce9e7; color: #9c4239; }
+.recommendation-score { display: grid; align-content: center; gap: 0.2rem; padding-left: 1rem; border-left: 1px solid #e0e9e2; color: var(--muted); font-size: 0.75rem; }
+.recommendation-score > strong { color: #176243; font-size: 1.8rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.recommendation-score > strong small { display: inline; color: #77877e; font-size: 0.75rem; font-weight: 500; }
+.recommendation-conflict { color: #a4423b; }
+.recommendation-empty { padding: 1.4rem; border: 1px dashed var(--border); border-radius: 0.6rem; color: var(--muted); text-align: center; }
+.recommendation-disclaimer { margin-top: 1rem; color: #6b8175; font-size: 0.78rem; }
+
 @media (max-width: 48rem) {
+    .recommendation-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .recommendation-card { grid-template-columns: minmax(0, 1fr); }
+    .recommendation-score { grid-template-columns: 1fr auto; align-items: center; padding: 0.6rem 0 0; border-left: 0; border-top: 1px solid #e0e9e2; }
+    .recommendation-score > strong { grid-row: span 3; }
+    .recommendation-results-heading { align-items: start; flex-direction: column; }
     .admin-layout { display: block; }
     .admin-sidebar { padding: 0.6rem 0.8rem; }
     .admin-sidebar-title { display: none; }
