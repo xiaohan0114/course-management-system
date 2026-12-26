@@ -65,13 +65,6 @@ def validate_password(password):
     ):
         return False, "密碼必須包含至少一個英文小寫字母"
 
-    # 必須包含特殊符號
-    if not any(
-        char in string.punctuation
-        for char in password
-    ):
-        return False, "密碼必須包含至少一個特殊符號"
-
     # 不強制包含數字
 
     return True, "密碼格式正確"
