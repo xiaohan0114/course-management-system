@@ -138,6 +138,21 @@ def render_portal(view, **context):
     )
 
 
+def completed_course_ids(student_id):
+    db = get_db()
+    table = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'student_course_records'"
+    ).fetchone()
+    if not table:
+        return set()
+    rows = db.execute("""
+        SELECT DISTINCT course_id FROM student_course_records
+        WHERE student_id = ? AND mapping_status = 'matched'
+          AND completion_status = 'completed' AND course_id IS NOT NULL
+    """, (student_id,)).fetchall()
+    return {row["course_id"] for row in rows}
+
+
 def search_link_args(*, page=None):
     filters = {
         key: values for key in SEARCH_FIELDS
@@ -240,6 +255,7 @@ def search(export=False):
     show_student_actions = g.student and courses["data"]
     favorite_ids = saved_course_ids("favorites") if show_student_actions else set()
     scheduled_ids = saved_course_ids("schedule") if show_student_actions else set()
+    completed_ids = completed_course_ids(g.student["id"]) if g.student else set()
     page, total_pages = courses["page"], courses["total_pages"]
     page_numbers = []
     if total_pages > 1:
@@ -248,6 +264,7 @@ def search(export=False):
     results = dict(courses=courses, query=query, detail_query=search_link_args(page=page),
                    pagination_query=search_link_args(page=1), page_numbers=page_numbers,
                    favorite_ids=favorite_ids, scheduled_ids=scheduled_ids,
+                   completed_course_ids=completed_ids,
                    no_results=status == 200 and not courses["total"] and bool(request.args))
     if request.headers.get("X-Course-Results") == "1":
         return render_template("search_results_section.html", view="search", days=DAYS,
@@ -282,6 +299,15 @@ def course_detail(course_id):
     detail = dict(course=dict(course) if course is not None else None,
                   metadata=get_course_metadata(course) if course is not None else {},
                   times=course_time_ranges(course["class_period"]) if course is not None else "")
+    if course is not None and get_db().execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='course_rules'"
+    ).fetchone():
+        detail["course_rules"] = get_db().execute("""
+            SELECT rule_text FROM course_rules
+            WHERE course_id = ? AND is_active = 1 ORDER BY id
+        """, (course_id,)).fetchall()
+    else:
+        detail["course_rules"] = []
     if request.headers.get("X-Course-Detail") == "1":
         return render_template("course_detail.html", days=DAYS, **detail), status
     return render_portal("detail", return_url=return_url, return_label=return_label, **detail), status

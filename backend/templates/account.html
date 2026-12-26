@@ -36,11 +36,9 @@
                         <input id="{{ name }}" name="{{ name }}" type="{{ type }}"
                                autocomplete="{{ autocomplete }}" maxlength="{{ maxlength }}"
                                {% if type != 'password' %}value="{{ values.get(name, '') }}"{% endif %}
-                               {% if name == "username" %}inputmode="numeric" pattern="[0-9]+"{% endif %}
                                required>
                     </div>
                 {% endfor %}
-                <p>初始密碼為身分證字號後六碼。</p>
                 <button type="submit">{{ title }}</button>
             </form>
         {% elif retry_url %}

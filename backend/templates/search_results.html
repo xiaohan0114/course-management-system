@@ -10,6 +10,7 @@
                     <span class="course-strip-code"><small>課程代碼</small>{{ course.course_code }}</span>
                     <span class="course-strip-title">
                         <strong>{{ course.course_name }}</strong>
+                        {% if student and course.id in completed_course_ids %}<span class="completed-course-badge">已修過</span>{% endif %}
                         <small>{{ course.timetable_name or '班級未提供' }}{% if course.teacher_name %} · {{ course.teacher_name }}{% endif %}</small>
                     </span>
                     <span class="course-strip-time">

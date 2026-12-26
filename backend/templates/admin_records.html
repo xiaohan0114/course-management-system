@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>學生修課紀錄｜課程查詢系統</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="{{ url_for('system_admin.accounts') }}"><span><small>系統管理者</small><strong>學生修課紀錄</strong></span></a>
+    <form method="post" action="{{ url_for('portal.sign_out') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary-button" type="submit">登出</button></form>
+</header>
+<main class="admin-page">
+    <p><a href="{{ url_for('system_admin.accounts') }}">回帳號管理</a></p>
+    <h1>學生修課紀錄</h1>
+    {% for category, message in get_flashed_messages(with_categories=true) %}<p class="notice {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>{% endfor %}
+    {% if migration_needed %}
+        <p class="notice error">此資料庫尚未建立修課紀錄資料表。請先在本機或測試資料庫執行管理功能遷移。</p>
+    {% else %}
+        <section aria-labelledby="record-import-title">
+            <h2 id="record-import-title">匯入修課紀錄</h2>
+            <form method="post" action="{{ url_for('admin_records.import_csv') }}" enctype="multipart/form-data" class="admin-account-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label>學生帳號
+                    <select name="student_id" required>
+                        <option value="">請選擇學生</option>
+                        {% for student in students %}<option value="{{ student.id }}">{{ student.username }} · {{ student.name }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label>CSV 檔案 <input type="file" name="file" accept=".csv,text/csv" required></label>
+                <button type="submit">匯入 CSV</button>
+            </form>
+            <p>此 CSV 僅為展示資料，不是學校正式 ePortfolio。只依完全相同的課程代碼配對，不依課名或部分代碼猜測。數字成績 60 分以上且代碼唯一對應才標示已修過；其餘未完成或待確認。</p>
+        </section>
+        <section aria-labelledby="import-list-title">
+            <h2 id="import-list-title">匯入批次</h2>
+            <form method="post" action="{{ url_for('admin_records.recheck_mappings') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">重新比對課程代碼</button></form>
+            {% for batch in batches %}
+                <article class="admin-account">
+                    <div><strong>{{ batch.username }} · {{ batch.name }}</strong><span>{{ batch.source_filename }} · {{ batch.row_count }} 筆 · {{ batch.created_at }}</span></div>
+                    <form method="post" action="{{ url_for('admin_records.delete_import', batch_id=batch.id) }}" onsubmit="return confirm('確定刪除此批次及其修課紀錄？')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">刪除批次</button>
+                    </form>
+                </article>
+            {% else %}<p>尚無匯入批次。</p>{% endfor %}
+        </section>
+        <section aria-labelledby="records-title">
+            <h2 id="records-title">紀錄明細（最多顯示最新 500 筆）</h2>
+            <div class="table-scroll"><table><thead><tr><th>學生</th><th>學年／學期</th><th>課程代碼</th><th>課程名稱</th><th>成績</th><th>對應狀態</th><th>完成狀態</th></tr></thead><tbody>
+            {% for record in records %}<tr><td>{{ record.username }} · {{ record.name }}</td><td>{{ record.academic_year }} / {{ record.semester }}</td><td>{{ record.course_code }}</td><td>{{ record.course_name }}</td><td>{{ record.grade_text }}</td><td>{{ {'matched':'已對應','unmatched':'待確認','ambiguous':'待確認（代碼重複）'}[record.mapping_status] }}</td><td>{{ {'completed':'已修過','not_completed':'未完成','pending':'待確認'}[record.completion_status] }}</td></tr>{% else %}<tr><td colspan="7">尚無修課紀錄。</td></tr>{% endfor %}
+            </tbody></table></div>
+        </section>
+    {% endif %}
+</main>
+</body>
+</html>

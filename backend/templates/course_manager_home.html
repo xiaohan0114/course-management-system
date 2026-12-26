@@ -18,7 +18,7 @@
 </header>
 <main class="admin-page">
     <h1>{{ current_user.name }}，您好</h1>
-    <p>課程資料管理、課程匯入與修課規則設定會在後續階段開發。</p>
+    <p><a class="primary-button" href="{{ url_for('course_management.courses') }}">管理課程資料與修課規則</a></p>
     <p>課程管理者無法存取學生個人修課紀錄。</p>
 </main>
 </body>

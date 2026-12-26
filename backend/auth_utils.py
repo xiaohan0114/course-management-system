@@ -1,5 +1,7 @@
 
+import os
 import string
+import sys
 
 from werkzeug.security import (
     generate_password_hash,
@@ -16,6 +18,11 @@ MAX_PASSWORD_LENGTH = 128
 PASSWORD_HASH_METHOD = "scrypt:32768:8:3"
 
 PASSWORD_SALT_LENGTH = 16
+
+LOCAL_TEST_PASSWORDS = (
+    sys.platform == "win32"
+    and os.getenv("ALLOW_LOCAL_TEST_PASSWORDS") == "1"
+)
 
 ALLOWED_PASSWORD_CHARACTERS = (
     string.ascii_letters
@@ -37,6 +44,10 @@ def validate_password(password):
     # 確認密碼不為空白
     if not password.strip():
         return False, "密碼不得為空白"
+
+    # Windows-only local simulation mode; never enabled on PythonAnywhere/Linux.
+    if LOCAL_TEST_PASSWORDS and len(password) == 6 and password.isascii() and password.isdigit():
+        return True, "本機測試密碼格式正確"
 
     # 確認密碼最大長度
     if len(password) > MAX_PASSWORD_LENGTH:

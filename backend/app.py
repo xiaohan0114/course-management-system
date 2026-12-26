@@ -11,6 +11,8 @@ from routes.account_pages import account_pages
 from routes.portal import portal
 from routes.system_admin import system_admin
 from routes.role_home import role_home
+from routes.admin_records import admin_records
+from routes.course_management import course_management
 from student_accounts import create_student
 from system_admin_bootstrap import bootstrap_system_admin
 
@@ -45,6 +47,8 @@ app.register_blueprint(account_pages)
 app.register_blueprint(portal)
 app.register_blueprint(system_admin)
 app.register_blueprint(role_home)
+app.register_blueprint(admin_records)
+app.register_blueprint(course_management)
 app.cli.add_command(create_student)
 app.cli.add_command(bootstrap_system_admin)
 

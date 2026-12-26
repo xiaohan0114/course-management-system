@@ -70,6 +70,12 @@
             </div>
         </div>
         <div class="course-detail-notes">
+            {% if course_rules %}
+                <section class="course-detail-section" aria-labelledby="course-enrollment-rules">
+                    <h4 id="course-enrollment-rules">修課規則</h4>
+                    <ul>{% for rule in course_rules %}<li>{{ rule.rule_text }}</li>{% endfor %}</ul>
+                </section>
+            {% endif %}
             <section class="course-detail-section" aria-labelledby="course-detail-notes-title">
                 <h4 id="course-detail-notes-title">課表備註</h4>
                 <p>{{ metadata.get('notes') or '未提供' }}</p>
