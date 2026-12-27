@@ -1,0 +1,73 @@
+<div class="heading">
+    <h1>匯入課程資料</h1>
+    <a class="secondary" href="{{ url_for('management.template') }}">下載 CSV 範本</a>
+</div>
+<ol class="steps">
+    <li {% if not report %}aria-current="step"{% endif %}>選擇檔案</li>
+    <li {% if report %}aria-current="step"{% endif %}>驗證預覽</li>
+    <li>確認寫入</li>
+</ol>
+{% if not report %}
+<section class="panel upload">
+    <h2>選擇開班資料</h2>
+    <form method="post" enctype="multipart/form-data" class="editor">
+        {{ token() }}
+        <label>學期<input name="semester" value="{{ semester }}" required placeholder="例如 115-1"></label>
+        <label>課程檔案<input type="file" name="file" accept=".csv,.xls,.xlsx" required></label>
+        <small>支援 UTF-8 CSV 及 Excel（XLS、XLSX）第一張工作表，每次最多 5 MB、3,000 筆。</small>
+        <p>系統依學期、科目全碼、上課班組、星期及節次比對。五項相同時更新，星期或節次不同時另開一班。連堂請在同一列填寫，例如 5-6。</p>
+        <small>校方原始檔可直接上傳。使用舊範本時以科目代碼及班別代替全碼及班組。調整既有開班的時間請到「課程管理」編輯。</small>
+        <div class="actions"><button class="primary">驗證預覽</button></div>
+    </form>
+</section>
+{% else %}
+<div class="heading">
+    <p>{{ filename }} ｜ 驗證完成</p>
+    <a class="secondary" href="{{ url_for('management.import_page') }}">重新選檔</a>
+</div>
+<div class="stats">
+    {% for label, count in [('總筆數',report.total), ('預計新增',report.added), ('預計更新',report.updated), ('錯誤筆數',report.error_rows)] %}
+        <div {% if loop.last and count %}class="error"{% endif %}>{{ label }}<strong>{{ count }}</strong></div>
+    {% endfor %}
+</div>
+{% if report.errors %}
+    <h2 class="invalid">錯誤明細</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>列號</th><th>欄位</th><th>原始值</th><th>原因</th></tr></thead>
+            <tbody>
+            {% for number, label, original, reason in report.errors %}
+                <tr><td>第 {{ number }} 列</td><td>{{ label }}</td><td>{{ original or '空白' }}</td><td>{{ reason }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="notice warn">請修正錯誤後重新選檔驗證。最多顯示前 100 項錯誤，本次尚未寫入課庫。</p>
+{% else %}
+    <h2>開班預覽</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>列號</th><th>操作</th><th>科目代碼</th><th>班別</th><th>課程名稱</th><th>學分</th><th>時間</th></tr></thead>
+            <tbody>
+            {% for number, cid, row in report.changes[:20] %}
+                <tr><td>{{ number }}</td><td>{{ '更新' if cid else '新增' }}</td>
+                    <td>{{ row.course_code }}{% if row.full_course_code %}<br>{{ row.full_course_code }}{% endif %}</td>
+                    <td>{{ row.timetable_name }}{% if row.class_group %}<br>班組 {{ row.class_group }}{% endif %}</td><td>{{ row.course_name }}</td>
+                    <td>{{ row.credits }}</td><td>週{{ days[row.class_day] }} 第 {{ row.class_period }} 節</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="notice">預覽前 {{ [report.total,20]|min }} 筆。請在 20 分鐘內確認，確認後將一次寫入全部 {{ report.total }} 筆。</p>
+{% endif %}
+<form class="actions" method="post" action="{{ url_for('management.confirm_upload') }}">
+    {{ token() }}
+    {% if preview_token %}
+        <input type="hidden" name="token" value="{{ preview_token }}">
+        <button type="submit" name="action" value="cancel">取消</button>
+    {% else %}
+        <a class="secondary" href="{{ url_for('management.import_page') }}">取消</a>
+    {% endif %}
+    <button type="submit" class="primary" name="action" value="confirm" {% if report.errors %}disabled{% endif %}>確認匯入</button>
+</form>
+{% endif %}

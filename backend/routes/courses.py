@@ -1,4 +1,3 @@
-
 import json
 
 from flask import Blueprint, jsonify, request
@@ -240,8 +239,9 @@ def query_courses(args, *, timetable_names=None, course_ids=None, paginate=True)
         )
 
     query_sql = f"""
-        SELECT *
-        FROM courses
+        SELECT id, course_code, teacher_name, course_name, credits, class_weeks, course_type,
+               classroom, class_day, class_period, timetable_name, created_at
+        FROM published_courses
         {where_clause}
         ORDER BY {sort_by} {sort_order}, id ASC
     """
@@ -253,7 +253,7 @@ def query_courses(args, *, timetable_names=None, course_ids=None, paginate=True)
     # 查詢符合條件的總筆數
     count_sql = f"""
         SELECT COUNT(*) AS total
-        FROM courses
+        FROM published_courses
         {where_clause}
     """
 
@@ -297,8 +297,9 @@ def query_courses(args, *, timetable_names=None, course_ids=None, paginate=True)
 
 def find_course(course_id):
     return get_db().execute("""
-        SELECT *
-        FROM courses
+        SELECT id, course_code, teacher_name, course_name, credits, class_weeks, course_type,
+               classroom, class_day, class_period, timetable_name, created_at, full_course_code, class_group
+        FROM published_courses
         WHERE id = ?
     """, (course_id,)).fetchone()
 
@@ -335,7 +336,7 @@ def get_filters():
 
         rows = db.execute(f"""
             SELECT DISTINCT {column}
-            FROM courses
+            FROM published_courses
             WHERE {column} IS NOT NULL
             AND {column} != ''
             ORDER BY {column}
@@ -396,7 +397,7 @@ def get_course_count():
 
     total = db.execute("""
         SELECT COUNT(*) AS total
-        FROM courses
+        FROM published_courses
     """).fetchone()["total"]
 
     return jsonify({

@@ -9,8 +9,10 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from werkzeug.datastructures import MultiDict
 
-from course_metadata import CONTENT_TYPES, DIVISIONS, get_course_metadata, matching_course_ids
+from course_metadata import COURSE_TYPES, CONTENT_TYPES, DIVISIONS, get_course_metadata, matching_course_ids
 from course_progress import mark_course_progress
+from course_times import PERIOD_TIMES, meeting_weeks, schedule_conflicts, scheduled_periods, weeks_overlap
+from recommendations import recommendation_page
 from db import get_db
 from routes.account_pages import form_token, valid_form_token
 from routes.auth import get_profile, login_account, logout
@@ -37,15 +39,6 @@ PROGRAMS = {"四技": "四", "二技": "二"}
 GRADES = {value: f"{value}年級" for value in "一二三四"}
 FOUR_YEAR_GRADES = {"三", "四"}
 GRADE_DIGITS = str.maketrans("1234", "一二三四")
-COURSE_TYPES = ("專業必修", "專業選修", "通識必修", "通識選修")
-# 北護教務處「上課節次表」，第 1 至 14 節。
-PERIOD_TIMES = (
-    ("08:10", "09:00"), ("09:10", "10:00"), ("10:10", "11:00"),
-    ("11:10", "12:00"), ("12:40", "13:30"), ("13:40", "14:30"),
-    ("14:40", "15:30"), ("15:40", "16:30"), ("16:40", "17:30"),
-    ("17:40", "18:30"), ("18:35", "19:25"), ("19:30", "20:20"),
-    ("20:25", "21:15"), ("21:20", "22:10"),
-)
 SEARCH_FIELDS = ("keyword", "department", "program", "grade", "class_day", "course_type",
                  "division", "content_type", "period_from", "period_to")
 MULTI_FILTERS = {"department": DEPARTMENTS, "grade": GRADES, "class_day": DAYS,
@@ -55,7 +48,7 @@ TIMETABLE_PROGRAM = re.compile(r"^(?:[休健助嬰幼生聽語護資運醫長高
 STUDENT_ENDPOINTS = {
     "portal.library", "portal.update_list", "portal.schedule_slot", "portal.clear_schedule",
     "portal.edit_schedule", "portal.save_schedule", "portal.view_schedule_record",
-    "portal.update_schedule_record",
+    "portal.update_schedule_record", "portal.recommendations",
 }
 SNAPSHOT_FIELDS = ("id", "course_code", "course_name", "timetable_name", "credits",
                    "class_day", "class_period", "class_weeks")
@@ -65,7 +58,7 @@ DUPLICATE_SCHEDULE_NAME = "已有同名的預排課表，請使用不同名稱�
 def matching_timetables(departments, program, grades):
     prefixes = tuple(prefix for department in departments for prefix in DEPARTMENTS[department])
     names = []
-    rows = get_db().execute("SELECT DISTINCT timetable_name FROM courses WHERE timetable_name IS NOT NULL")
+    rows = get_db().execute("SELECT DISTINCT timetable_name FROM published_courses WHERE timetable_name IS NOT NULL")
     for row in rows:
         name = row["timetable_name"]
         match = TIMETABLE_PROGRAM.match(name)
@@ -112,7 +105,8 @@ def load_student():
         response, status = get_profile()
         if status == 200:
             profile = response.get_json()["data"]
-            if re.fullmatch(r"[0-9]{1,50}", profile["username"]):
+            g.manager = profile.get("role") == "course_manager"
+            if profile.get("role", "student") == "student" and re.fullmatch(r"[0-9]{1,50}", profile["username"]):
                 g.student = profile
         elif status >= 500:
             abort(status)
@@ -210,6 +204,8 @@ def export_courses(courses):
 @portal.get("/")
 @portal.get("/courses/export", endpoint="export_search", defaults={"export": True})
 def search(export=False):
+    if getattr(g, "manager", False):
+        return redirect(url_for("management.courses"), code=303)
     query = {key: request.args.get(key, "") for key in SEARCH_FIELDS}
     for key, options in MULTI_FILTERS.items():
         query[key] = list(dict.fromkeys(value for value in request.args.getlist(key) if value in options))
@@ -239,7 +235,7 @@ def search(export=False):
     course_ids = None
     if query["division"] or query["content_type"]:
         rows = get_db().execute(
-            "SELECT id, course_code, course_name, timetable_name, class_day, class_period FROM courses"
+            "SELECT id, course_code, course_name, timetable_name, class_day, class_period FROM published_courses"
         )
         course_ids = matching_course_ids(rows, query["division"], query["content_type"])
         if course_ids is None:
@@ -270,10 +266,10 @@ def search(export=False):
     )
     day_filter = ("class_day", "上課星期", [(value, f"星期{day}") for value, day in DAYS.items()])
     show_student_actions = g.student and courses["data"]
-    favorite_ids = saved_course_ids("favorites") if show_student_actions else set()
-    scheduled_ids = saved_course_ids("schedule") if show_student_actions else set()
     if show_student_actions:
         mark_course_progress(g.student["username"], courses["data"], completed_course_ids(g.student["id"]))
+    favorite_ids = saved_course_ids("favorites") if show_student_actions else set()
+    scheduled_ids = saved_course_ids("schedule") if show_student_actions else set()
     page, total_pages = courses["page"], courses["total_pages"]
     page_numbers = []
     if total_pages > 1:
@@ -288,6 +284,15 @@ def search(export=False):
                                student=g.student, csrf_token=form_token(), **results), status
     return render_portal("search", course_filters=course_filters, day_filter=day_filter,
                          period_times=PERIOD_TIMES, **results), status
+
+
+@portal.route("/recommendations", methods=["GET", "POST"])
+def recommendations():
+    return recommendation_page(
+        student=g.student, render=render_portal, categories=COURSE_TYPES,
+        drafts=saved_courses("schedule"), records_db=schedule_records_db(),
+        favorite_ids=saved_course_ids("favorites"), days=DAYS, time_ranges=course_time_ranges,
+    )
 
 
 @portal.get("/courses/<int:course_id>")
@@ -308,6 +313,9 @@ def course_detail(course_id):
         if source == "favorites":
             return_url = url_for("portal.library", kind="favorites", _anchor=f"course-{course_id}")
             return_label = "返回收藏清單"
+        elif source == "recommendations":
+            return_url = url_for("portal.recommendations", page=request.args.get("page", 1, type=int))
+            return_label = "返回個人化推薦"
         elif source == "schedule":
             return_url = url_for("portal.edit_schedule")
             return_label = "返回預排課表"
@@ -332,13 +340,11 @@ def course_detail(course_id):
 
 @portal.post("/student-login")
 def sign_in():
-    student_number = request.form.get("username", "").strip()
-    if re.fullmatch(r"[0-9]{1,50}", student_number):
-        result, status = login_account(request.form)
-        if status != 200:
-            flash(result.get_json()["message"], "login-error" if status == 401 else "error")
-    else:
-        flash("請輸入數字學號。", "error")
+    result, status = login_account(request.form)
+    if status != 200:
+        flash(result.get_json()["message"], "login-error" if status == 401 else "error")
+    elif get_profile()[0].get_json().get("data", {}).get("role") == "course_manager":
+        return redirect(url_for("management.courses"), code=303)
     return redirect(url_for("portal.search"), code=303)
 
 
@@ -448,51 +454,6 @@ def clear_working_schedule(db):
     db.execute("""
         DELETE FROM student_course_lists WHERE user_id = ? AND kind = 'schedule'
     """, (g.student["id"],))
-
-
-def scheduled_periods(course):
-    parts = (course["class_period"] or "").split(",")
-    return {
-        int(part) for value in parts if (part := value.strip()).isascii()
-        and part.isdecimal() and 1 <= int(part) <= len(PERIOD_TIMES)
-    }
-
-
-def meeting_weeks(course):
-    value = (course["class_weeks"] or "").strip()
-    full = re.fullmatch(r"全([0-9]{1,2})週", value)
-    if full:
-        return set(range(1, int(full[1]) + 1))
-    partial = re.fullmatch(r"第([0-9,~～－–\- ]+)週", value)
-    if not partial:
-        return None
-    weeks = set()
-    for part in partial[1].split(","):
-        bounds = re.fullmatch(r"([0-9]{1,2})(?:[~～－–\-]([0-9]{1,2}))?", part.replace(" ", ""))
-        if not bounds:
-            return None
-        start = int(bounds[1])
-        end = int(bounds[2] or bounds[1])
-        if not 1 <= start <= end:
-            return None
-        weeks.update(range(start, end + 1))
-    return weeks
-
-
-def weeks_overlap(first, second):
-    return first is None or second is None or bool(first & second)
-
-
-def schedule_conflicts(course, rows):
-    periods = scheduled_periods(course)
-    weeks = meeting_weeks(course)
-    return [
-        saved for saved in rows
-        if saved["id"] != course["id"]
-        and saved["class_day"] == course["class_day"]
-        and periods & scheduled_periods(saved)
-        and weeks_overlap(weeks, meeting_weeks(saved))
-    ]
 
 
 def schedule_context(rows):
@@ -609,7 +570,7 @@ def update_schedule_record(record_id, action):
             course_ids = [course["id"] for course in courses]
             placeholders = ", ".join("?" for _ in course_ids)
             current = {row["id"]: row for row in db.execute(
-                f"SELECT * FROM courses WHERE id IN ({placeholders})", course_ids
+                f"SELECT * FROM published_courses WHERE id IN ({placeholders})", course_ids
             )}
             if any(course["id"] not in current or
                    any(course[field] != current[course["id"]][field] for field in SNAPSHOT_FIELDS)
@@ -648,7 +609,7 @@ def update_list(kind, course_id):
         if action == "add":
             if kind == "schedule":
                 db.execute("BEGIN IMMEDIATE")
-            course = db.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
+            course = db.execute("SELECT * FROM published_courses WHERE id = ?", (course_id,)).fetchone()
             if course is None:
                 abort(404)
             if kind == "schedule" and (course["class_day"] not in DAYS or not scheduled_periods(course)):
@@ -686,6 +647,8 @@ def update_list(kind, course_id):
         preview = render_template("schedule_preview.html", csrf_token=form_token(),
                                   **context)
         return jsonify(preview=preview, scheduled_ids=sorted(context["scheduled_ids"]))
+    if request.form.get("return_to") == "recommendations":
+        return redirect(url_for("portal.recommendations"), code=303)
     if kind == "schedule":
         return redirect(url_for("portal.edit_schedule"), code=303)
     if request.form.get("return_to") == kind:

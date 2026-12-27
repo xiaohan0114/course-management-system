@@ -174,6 +174,10 @@ scheduleArea.addEventListener("submit", async (event) => {
             return;
         }
 
+        if (form.closest(".rec-list")) {
+            window.location.replace(form.dataset.resultsUrl);
+            return;
+        }
         if (schedulePreview) schedulePreview.innerHTML = result.preview;
         latestScheduledIds = new Set(result.scheduled_ids);
         syncScheduleButtons(slotCourses ?? scheduleArea, latestScheduledIds);
