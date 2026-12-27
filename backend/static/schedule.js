@@ -7,6 +7,7 @@ const slotStatus = document.querySelector("#slot-status");
 const slotCount = document.querySelector("#slot-count");
 const slotCourses = document.querySelector("#slot-courses");
 const conflictDialog = document.querySelector("#conflict-dialog");
+const leaveScheduleDialog = document.querySelector("#schedule-leave-dialog");
 const saveScheduleDialog = document.querySelector("#schedule-save-dialog");
 const scheduleConfirmDialog = document.querySelector("#schedule-confirm-dialog");
 let slotRequest;
@@ -79,9 +80,25 @@ scheduleConfirmDialog?.addEventListener("close", () => {
     form.submit();
 });
 
+leaveScheduleDialog?.addEventListener("close", () => {
+    if (leaveScheduleDialog.returnValue === "save") saveScheduleDialog.showModal();
+});
+
 schedulePreview?.addEventListener("click", async (event) => {
-    if (event.target.closest("[data-open-schedule-save]")) {
-        if (scheduleArea.getAttribute("aria-busy") !== "true") saveScheduleDialog.showModal();
+    const back = event.target.closest("[data-return-records]");
+    const save = event.target.closest("[data-open-schedule-save]");
+    if (back || save) {
+        if (scheduleArea.getAttribute("aria-busy") === "true") {
+            event.preventDefault();
+            return;
+        }
+        if (back?.hasAttribute("data-unsaved")) {
+            event.preventDefault();
+            leaveScheduleDialog.returnValue = "";
+            leaveScheduleDialog.showModal();
+        } else if (save) {
+            saveScheduleDialog.showModal();
+        }
         return;
     }
     const trigger = event.target.closest(".slot-add");

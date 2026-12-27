@@ -1,0 +1,135 @@
+"""Saving a schedule establishes the baseline for the planner's return link."""
+import os
+import re
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from flask import jsonify
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+os.environ.setdefault("SECRET_KEY", os.urandom(32).hex())
+
+import db
+from app import app
+from routes import portal
+
+
+class ScheduleReturnTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.enterContext(patch.object(db, "DB_PATH", Path(directory.name) / "test.db"))
+        self.enterContext(patch.dict(app.config, TESTING=True))
+        self.enterContext(patch.object(portal, "get_profile", self.profile))
+        connection = sqlite3.connect(db.DB_PATH)
+        connection.executescript("""
+            CREATE TABLE users (id INTEGER PRIMARY KEY);
+            INSERT INTO users VALUES (1), (2);
+            CREATE TABLE courses (
+                id INTEGER PRIMARY KEY, course_code TEXT, teacher_name TEXT, course_name TEXT,
+                credits INTEGER, class_weeks TEXT, course_type TEXT, classroom TEXT,
+                class_day TEXT, class_period TEXT, timetable_name TEXT
+            );
+            INSERT INTO courses VALUES
+                (1, 'T001', '', '測試課程', 2, '全18週', '專業選修', '', '1', '5,6', 'A'),
+                (2, 'T001', '', '測試課程', 2, '全18週', '專業選修', '', '2', '5,6', 'A'),
+                (3, 'T003', '', '另一門課', 3, '全18週', '專業選修', '', '3', '1', 'B');
+        """)
+        connection.close()
+        self.sign_in(1)
+
+    def profile(self):
+        return jsonify(data=dict(username=str(self.user_id), id=self.user_id, name="測試")), 200
+
+    def sign_in(self, user_id):
+        self.user_id = user_id
+        self.client = app.test_client()
+        with self.client.session_transaction() as session:
+            session["user_id"] = user_id
+        page = self.client.get("/schedule/edit")
+        self.assertEqual(page.status_code, 200)
+        self.csrf = re.search('name="csrf_token" value="([^"]+)"', page.text)[1]
+
+    def change(self, course_id, action="add"):
+        result = self.client.post(f"/schedule/{course_id}",
+                                  data=dict(action=action, csrf_token=self.csrf),
+                                  headers={"Accept": "application/json"})
+        self.assertEqual(result.status_code, 200)
+        return result.json["preview"]
+
+    def save(self, name):
+        result = self.client.post("/schedule/records", data=dict(name=name, csrf_token=self.csrf))
+        self.assertEqual(result.status_code, 303)
+        return result.location
+
+    def test_add_remove_and_revert(self):
+        self.assertNotIn("data-unsaved", self.client.get("/schedule/edit").text)
+        self.assertIn("data-unsaved", self.change(1))
+        self.assertEqual(self.save("原課表"), "/schedule")
+        self.assertNotIn("data-unsaved", self.client.get("/schedule/edit").text)
+        self.assertIn("data-unsaved", self.change(2))
+        self.assertNotIn("data-unsaved", self.change(2, "remove"))
+        self.assertIn("data-unsaved", self.change(3))
+        self.assertIn("data-unsaved", self.client.get("/schedule/edit").text)
+        self.assertEqual(self.save("原課表"), "/schedule/edit")
+        self.assertIn("data-unsaved", self.client.get("/schedule/edit").text)
+        self.assertNotIn("data-unsaved", self.change(3, "remove"))
+        self.assertNotIn("data-unsaved", self.change(1, "remove"))
+
+    def test_restore_older_record_and_save_as_new(self):
+        self.change(1)
+        self.save("第一版")
+        self.change(2)
+        self.save("第二版")
+        restored = self.client.post("/schedule/records/1/restore",
+                                    data=dict(confirmed="yes", csrf_token=self.csrf), follow_redirects=True)
+        self.assertEqual(restored.status_code, 200)
+        self.assertNotIn("data-unsaved", restored.text)
+        self.sign_in(1)
+        self.assertNotIn("data-unsaved", self.client.get("/schedule/edit").text)
+        self.assertIn("data-unsaved", self.change(3))
+        self.assertNotIn("data-unsaved", self.client.get("/schedule/records/1").text)
+        self.assertEqual(self.save("第三版"), "/schedule")
+        self.assertNotIn("data-unsaved", self.client.get("/schedule/edit").text)
+        with app.app_context():
+            self.assertEqual([row[0] for row in db.get_db().execute(
+                "SELECT name FROM schedule_records ORDER BY id")], ["第一版", "第二版", "第三版"])
+
+    def test_separate_student_drafts(self):
+        self.change(1)
+        self.save("我的課表")
+        self.sign_in(2)
+        self.assertIn("data-unsaved", self.change(1))
+        self.save("我的課表")
+        self.assertIn("data-unsaved", self.change(2))
+        self.sign_in(1)
+        self.assertNotIn("data-unsaved", self.client.get("/schedule/edit").text)
+
+    def test_new_schedule_starts_blank_and_keeps_records(self):
+        self.change(1)
+        self.save("原課表")
+        self.change(2)
+        self.sign_in(2)
+        self.change(3)
+        self.sign_in(1)
+        overview = self.client.get("/schedule")
+        self.assertEqual(overview.status_code, 200)
+        self.assertIn('action="/schedule/new"', overview.text)
+        created = self.client.post("/schedule/new", data=dict(csrf_token=self.csrf))
+        self.assertEqual(created.status_code, 303)
+        self.assertEqual(created.location, "/schedule/edit")
+        blank = self.client.get("/schedule/edit")
+        self.assertEqual(blank.status_code, 200)
+        self.assertIn("0 門課 · 0 學分", blank.text)
+        self.assertNotIn("data-unsaved", blank.text)
+        self.assertIn("data-unsaved", self.change(3))
+        self.sign_in(2)
+        self.assertIn("1 門課 · 3 學分", self.client.get("/schedule/edit").text)
+        with app.app_context():
+            self.assertEqual([row[0] for row in db.get_db().execute(
+                "SELECT name FROM schedule_records WHERE user_id = 1 ORDER BY id")], ["原課表"])

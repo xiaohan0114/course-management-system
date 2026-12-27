@@ -6,7 +6,8 @@
     <div class="schedule-actions">
         <span>{{ saved | length }} 門課 · {{ credits }} 學分</span>
         {% if not schedule_readonly %}
-            <a class="schedule-action-link" href="{{ url_for('portal.library', kind='schedule') }}">返回儲存紀錄</a>
+            <a class="schedule-action-link" data-return-records{% if schedule_changed %} data-unsaved aria-haspopup="dialog"{% endif %}
+               href="{{ url_for('portal.library', kind='schedule') }}">返回儲存紀錄</a>
             <form method="post" action="{{ url_for('portal.clear_schedule') }}"
                   data-confirm-title="清空目前預排課程？"
                   data-confirm-message="將移除目前課表內的所有課程。已儲存的課表紀錄仍可查看。"

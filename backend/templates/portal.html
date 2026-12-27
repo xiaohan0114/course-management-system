@@ -76,7 +76,10 @@
             <h1>{{ titles[view] }}</h1>
             {% if view == 'recommendations' %}<p class="rec-intro">依修課資格、個人偏好與預排課表排序</p>{% endif %}
             {% if schedule_overview %}
-                <a class="schedule-primary-link" href="{{ url_for('portal.edit_schedule') }}">新增預排課程</a>
+                <form method="post" action="{{ url_for('portal.new_schedule') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="schedule-primary-link" type="submit">新增預排課程</button>
+                </form>
             {% endif %}
         </header>
         {% for category, message in get_flashed_messages(with_categories=true) %}

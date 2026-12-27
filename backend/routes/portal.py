@@ -47,7 +47,7 @@ MULTI_FILTERS = {"department": DEPARTMENTS, "grade": GRADES, "class_day": DAYS,
 TIMETABLE_PROGRAM = re.compile(r"^(?:[休健助嬰幼生聽語護資運醫長高智])?[日夜]?([四二])([一二三四1-4])?")
 STUDENT_ENDPOINTS = {
     "portal.library", "portal.update_list", "portal.schedule_slot", "portal.clear_schedule",
-    "portal.edit_schedule", "portal.save_schedule", "portal.view_schedule_record",
+    "portal.edit_schedule", "portal.new_schedule", "portal.save_schedule", "portal.view_schedule_record",
     "portal.update_schedule_record", "portal.recommendations",
 }
 SNAPSHOT_FIELDS = ("id", "course_code", "course_name", "timetable_name", "credits",
@@ -395,6 +395,12 @@ def schedule_records_db():
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS schedule_draft_sources (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            record_id INTEGER NOT NULL REFERENCES schedule_records(id) ON DELETE CASCADE
+        )
+    """)
     if not db.execute("""
         SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'schedule_records_unique_name'
     """).fetchone():
@@ -424,6 +430,18 @@ def schedule_records_db():
                 ON schedule_records (user_id, name COLLATE NOCASE)
             """)
     return db
+
+
+def set_draft_source(db, record_id):
+    # The working schedule persists across logins, so keep its reference with it.
+    db.execute("""
+        INSERT INTO schedule_draft_sources (user_id, record_id) VALUES (?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET record_id = excluded.record_id
+    """, (g.student["id"], record_id))
+
+
+def clear_draft_source(db):
+    db.execute("DELETE FROM schedule_draft_sources WHERE user_id = ?", (g.student["id"],))
 
 
 def get_schedule_record(db, record_id):
@@ -456,7 +474,25 @@ def clear_working_schedule(db):
     """, (g.student["id"],))
 
 
-def schedule_context(rows):
+def has_schedule_changes(rows):
+    if not rows:
+        return False  # Empty schedules cannot be saved.
+    reference = schedule_records_db().execute("""
+        SELECT r.courses FROM schedule_records r
+        LEFT JOIN schedule_draft_sources s ON s.user_id = r.user_id AND s.record_id = r.id
+        WHERE r.user_id = ?
+        ORDER BY (s.record_id IS NOT NULL) DESC, r.created_at DESC, r.id DESC LIMIT 1
+    """, (g.student["id"],)).fetchone()
+    if reference is None:
+        return True
+
+    def signature(courses):
+        return {tuple(course[field] for field in SNAPSHOT_FIELDS) for course in courses}
+
+    return signature(rows) != signature(json.loads(reference["courses"]))
+
+
+def schedule_context(rows, *, readonly=False):
     rows = [course for course in rows if course["class_day"] in DAYS]
     slots = {}
     for course in rows:
@@ -471,6 +507,7 @@ def schedule_context(rows):
     }
     return {
         "saved": rows,
+        "schedule_changed": not readonly and has_schedule_changes(rows),
         "slots": slots,
         "schedule_days": DAYS,
         "period_times": PERIOD_TIMES,
@@ -499,13 +536,25 @@ def edit_schedule():
     return render_schedule(saved_courses("schedule"))
 
 
+@portal.post("/schedule/new")
+def new_schedule():
+    db = schedule_records_db()
+    lists_db()
+    with db:
+        clear_working_schedule(db)
+        clear_draft_source(db)
+    return redirect(url_for("portal.edit_schedule"), code=303)
+
+
 @portal.post("/schedule/clear")
 def clear_schedule():
     if request.form.get("confirmed") != "yes":
         abort(400)
-    db = lists_db()
+    db = schedule_records_db()
+    lists_db()
     with db:
         clear_working_schedule(db)
+        clear_draft_source(db)
     return redirect(url_for("portal.edit_schedule"), code=303)
 
 
@@ -534,6 +583,7 @@ def save_schedule():
         if not saved_record.rowcount:
             flash(DUPLICATE_SCHEDULE_NAME, "error")
             return redirect(url_for("portal.edit_schedule"), code=303)
+        set_draft_source(db, saved_record.lastrowid)
     flash("已儲存預排課表。", "status")
     return redirect(url_for("portal.library", kind="schedule"), code=303)
 
@@ -542,7 +592,7 @@ def save_schedule():
 def view_schedule_record(record_id):
     record = get_schedule_record(schedule_records_db(), record_id)
     return render_portal("schedule", viewed_record=record, schedule_readonly=True,
-                         **schedule_context(json.loads(record["courses"])))
+                         **schedule_context(json.loads(record["courses"]), readonly=True))
 
 
 @portal.post("/schedule/records/<int:record_id>/<any(rename,restore,delete):action>")
@@ -581,6 +631,7 @@ def update_schedule_record(record_id, action):
             db.executemany("""
                 INSERT INTO student_course_lists (user_id, course_id, kind) VALUES (?, ?, 'schedule')
             """, ((g.student["id"], course_id) for course_id in course_ids))
+            set_draft_source(db, record_id)
             return redirect(url_for("portal.edit_schedule"), code=303)
     return redirect(url_for("portal.library", kind="schedule"), code=303)
 

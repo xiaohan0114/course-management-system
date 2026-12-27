@@ -196,6 +196,14 @@ button { min-height: 2.55rem; border: 1px solid transparent; border-radius: 0.45
 #conflict-dialog { background: #fff; border-color: #f1f3f2; }
 #conflict-title { color: #b4232d; }
 .conflict-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+.schedule-leave-dialog { width: min(29rem, calc(100% - 2rem)); }
+.schedule-leave-dialog p { margin: 0.65rem 0 1.25rem; color: #41605c; line-height: 1.6; }
+.schedule-leave-dialog form { display: flex; align-items: center; justify-content: flex-end; gap: 0.55rem; }
+.schedule-leave-dialog .keep-editing { padding-inline: 0; margin-right: auto; border: none; background: transparent; color: var(--accent); }
+@media (max-width: 30rem) {
+    .schedule-leave-dialog form { display: grid; grid-template-columns: 1fr 1fr; }
+    .schedule-leave-dialog .keep-editing { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+}
 #course-search-results { margin-top: 0.8rem; }
 #course-search-results .empty { margin: 0; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; padding-bottom: 0.65rem; color: #173f31; }

@@ -16,6 +16,16 @@
     <section class="planner-preview" id="planner-preview" aria-label="預排課表">
         {% include "schedule_preview.html" %}
     </section>
+    <dialog id="schedule-leave-dialog" class="results-dialog schedule-leave-dialog" aria-labelledby="schedule-leave-title"
+            aria-describedby="schedule-leave-message">
+        <h2 id="schedule-leave-title">是否要儲存課表？</h2>
+        <p id="schedule-leave-message">你的課表有變更。儲存後會新增一份課表，並保留原有紀錄。</p>
+        <form method="dialog">
+            <button type="submit" class="keep-editing" value="cancel">繼續編輯</button>
+            <a class="schedule-primary-link secondary-button" href="{{ url_for('portal.library', kind='schedule') }}">不儲存</a>
+            <button type="submit" value="save" autofocus>儲存並命名</button>
+        </form>
+    </dialog>
     <dialog id="schedule-save-dialog" class="results-dialog" aria-labelledby="schedule-save-title">
         <h2 id="schedule-save-title">儲存預排課表</h2>
         <form class="schedule-name-form" method="post" action="{{ url_for('portal.save_schedule') }}">
