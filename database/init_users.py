@@ -44,11 +44,6 @@ def init_users():
 
                 username TEXT NOT NULL COLLATE NOCASE UNIQUE,
 
-                role TEXT NOT NULL DEFAULT 'student'
-                    CHECK (role IN (
-                        'system_admin', 'course_manager', 'student'
-                    )),
-
                 password_hash TEXT NOT NULL,
 
                 name TEXT NOT NULL,

@@ -1,4 +1,6 @@
 
+import json
+
 from flask import Blueprint, jsonify, request
 from db import get_db
 from config import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
@@ -49,7 +51,7 @@ def get_courses():
     return query_courses(request.args)
 
 
-def query_courses(args, *, timetable_names=None, paginate=True):
+def query_courses(args, *, timetable_names=None, course_ids=None, paginate=True):
     db = get_db()
 
     # 取得搜尋關鍵字
@@ -90,6 +92,9 @@ def query_courses(args, *, timetable_names=None, paginate=True):
 
     conditions = []
     params = []
+    if course_ids is not None:
+        conditions.append("id IN (SELECT value FROM json_each(?))")
+        params.append(json.dumps(course_ids))
 
     # --------------------------------------
     # 關鍵字模糊搜尋
