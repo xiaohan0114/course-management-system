@@ -10,6 +10,7 @@ from routes.auth import auth_bp
 from routes.account_pages import account_pages
 from routes.portal import portal
 from student_accounts import create_student
+from password_demo import password_demo, password_demo_init
 
 # ==========================================
 # 1. 建立 Flask 應用程式
@@ -40,7 +41,9 @@ app.register_blueprint(courses_bp)
 app.register_blueprint(auth_bp)
 app.register_blueprint(account_pages)
 app.register_blueprint(portal)
+app.register_blueprint(password_demo)
 app.cli.add_command(create_student)
+app.cli.add_command(password_demo_init)
 
 
 # ==========================================
@@ -134,3 +137,4 @@ if __name__ == "__main__":
         port=PORT,
         debug=DEBUG
     )
+

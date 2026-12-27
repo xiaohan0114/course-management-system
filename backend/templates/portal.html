@@ -28,7 +28,7 @@
     <div class="student-account">
         {% if student %}
             <span class="avatar" aria-hidden="true">{{ student.name[0] }}</span>
-            <strong>{{ student.name[0] }}同學</strong>
+            <a href="{{ url_for('account_pages.profile') }}"><strong>{{ student.name[0] }}同學</strong></a>
             <form method="post" action="{{ url_for('portal.sign_out') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button class="secondary-button" type="submit">登出</button>
@@ -54,6 +54,9 @@
                        aria-describedby="password-hint">
                 <small id="password-hint">初始密碼為身分證字號後六碼</small>
                 <button type="submit">登入</button>
+            {% if password_demo_available %}
+                <a href="{{ url_for('password_demo.forgot') }}">忘記密碼</a>
+            {% endif %}
             </form>
         {% endif %}
         <nav aria-label="課程功能">
@@ -195,3 +198,4 @@
 {% endif %}
 </body>
 </html>
+

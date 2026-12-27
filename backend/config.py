@@ -22,6 +22,14 @@ DB_PATH = DATABASE_DIR / "courses.db"
 
 load_dotenv(BASE_DIR / ".env")
 
+# 本機展示必須明確指定獨立資料庫，預設不啟用。
+PASSWORD_DEMO_ENABLED = os.getenv("PASSWORD_DEMO_ENABLED") == "1"
+if PASSWORD_DEMO_ENABLED:
+    demo_path = Path(os.getenv("PASSWORD_DEMO_DB_PATH", ""))
+    if not demo_path.is_absolute() or demo_path.resolve() == DB_PATH.resolve():
+        raise RuntimeError("展示模式需要獨立的絕對資料庫路徑")
+    DB_PATH = demo_path.resolve()
+
 SECRET_KEY = os.getenv("SECRET_KEY")
 
 # 確認安全金鑰存在
