@@ -188,6 +188,9 @@ def register_account(data):
     name = name.strip()
     email = email.strip().lower()
 
+    if username.casefold() == "system":
+        return jsonify(success=False, message="此帳號名稱已保留"), 403
+
     if username.isascii() and username.isdecimal():
         return jsonify({
             "success": False,
@@ -609,16 +612,7 @@ def get_profile():
 
         user = db.execute(
             """
-            SELECT
-                id,
-                username,
-                name,
-                email,
-                is_active,
-                created_at,
-                updated_at,
-                last_login,
-                session_version
+            SELECT *
             FROM users
             WHERE id = ?
             """,
@@ -673,6 +667,7 @@ def get_profile():
             "message": "取得個人資料成功",
             "data": {
                 "id": user["id"],
+                "role": user["role"] if "role" in user.keys() else "student",
                 "username": user["username"],
                 "name": user["name"],
                 "email": user["email"],

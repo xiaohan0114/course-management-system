@@ -1,7 +1,6 @@
-import re
 from secrets import compare_digest, token_urlsafe
 
-from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from routes.auth import get_profile, login_account, logout
 
@@ -51,6 +50,10 @@ def account_form(title, submit, destination, fields):
     if request.method == "POST":
         result, status = submit(request.form)
         if 200 <= status < 300:
+            if request.endpoint == "account_pages.sign_in":
+                profile, status = get_profile()
+                if status == 200 and profile.get_json()["data"].get("role") == "course_manager":
+                    return redirect(url_for("management.courses"), code=303)
             return redirect(url_for(destination), code=303)
         error = result.get_json()["message"]
         values = {
@@ -65,18 +68,12 @@ def account_form(title, submit, destination, fields):
     ), status
 
 
-def login_student(data):
-    if not re.fullmatch(r"[0-9]{1,50}", data.get("username", "").strip()):
-        return jsonify({"message": "請輸入數字學號。"}), 400
-    return login_account(data)
-
-
-USERNAME = ("username", "學號", "text", "username", 50)
+USERNAME = ("username", "帳號", "text", "username", 50)
 
 
 @account_pages.route("/login", methods=["GET", "POST"])
 def sign_in():
-    return account_form("登入", login_student, "account_pages.profile", (
+    return account_form("登入", login_account, "account_pages.profile", (
         USERNAME,
         ("password", "密碼", "password", "current-password", 128),
     ))

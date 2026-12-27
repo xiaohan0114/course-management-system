@@ -1,0 +1,179 @@
+{% macro field(key, label, hint='', required=false) %}
+    <label class="field">{{ label }}
+        {% if key=='class_day' %}
+            <select name="{{ key }}" required>
+                {% if values.get(key) not in days %}<option value="" selected>請選擇星期</option>{% endif %}
+                {% for day, name in days.items() %}<option value="{{ day }}"{% if values.get(key)==day %} selected{% endif %}>星期{{ name }}</option>{% endfor %}
+            </select>
+        {% elif key=='course_type' %}
+            {% set original = course.course_type if course and course.course_type else '' %}
+            <select name="course_type">
+                <option value="">請選擇課別</option>
+                {% for category in course_types %}
+                    {% set value = original if original.split('(')[0] == category else category %}
+                    <option value="{{ value }}"{% if values.get(key)==value %} selected{% endif %}>{{ category }}</option>
+                {% endfor %}
+                {% if original and original.split('(')[0] not in course_types %}
+                    <option value="{{ original }}"{% if values.get(key)==original %} selected{% endif %}>{{ original }}</option>
+                {% endif %}
+            </select>
+        {% else %}
+            <input name="{{ key }}" value="{{ values.get(key) if values.get(key) is not none else '' }}"
+                   {% if key in identity and course %}readonly{% endif %} {% if required %}required{% endif %}
+                   {% if key in ['credits','min_grade','min_credits'] %}inputmode="numeric"{% endif %}
+                   maxlength="100" placeholder="{{ hint }}" {% if errors.get(key) %}aria-invalid="true"{% endif %}>
+        {% endif %}
+        {% if errors.get(key) %}<small class="invalid">{{ errors[key] }}</small>{% endif %}
+    </label>
+{% endmacro %}
+{% set base = url_for('management.courses', **query) %}
+{% set edit = url_for('management.courses', selected=course.id, **query) if course else base %}
+{% set rule_url = url_for('management.courses', selected=course.id, mode='rules', **query) if course else base %}
+<div class="heading">
+    <h1>{{ '修課規則' if mode=='rules' else '課程管理' }}</h1>
+    <a class="primary" href="{{ url_for('management.courses', mode='new', **query) }}">＋ 新增開班</a>
+</div>
+<form class="filters" method="get">
+    {% if mode=='rules' %}<input type="hidden" name="mode" value="rules">{% endif %}
+    <label>學期<input name="term" value="{{ query.term }}" placeholder="全部學期" maxlength="8"></label>
+    <label>科目代碼或課名<input type="search" name="q" value="{{ query.q }}" placeholder="輸入課號、全碼或課程名稱"></label>
+    <label>狀態<select name="state">
+        {% for value, label in [('','全部'), ('1','上架'), ('0','已下架')] %}
+            <option value="{{ value }}"{% if value==query.state %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+    </select></label>
+    <button type="submit">查詢</button>
+    <a class="reset" href="{{ url_for('management.courses',term='') }}">清除條件</a>
+</form>
+<div class="workspace">
+    <section class="listing">
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>科目代碼</th><th>班別</th><th>課程名稱</th><th>狀態</th></tr></thead>
+                <tbody>
+                    {% for row in rows %}
+                        <tr{% if course and row.id==course.id %} class="current"{% endif %}>
+                            <td>{{ row.course_code }}{% if row.full_course_code %}<small>{{ row.full_course_code }}</small>{% endif %}</td>
+                            <td>{{ row.timetable_name }}{% if row.class_group %}<small>班組 {{ row.class_group }}</small>{% endif %}</td>
+                            <td><a href="{{ url_for('management.courses', selected=row.id,mode='rules' if mode=='rules' else none, _anchor='editor', **query) }}">{{ row.course_name }}</a>
+                                <small>{{ row.semester[:3] }}-{{ row.semester[3] }} · 週{{ days.get(row.class_day,'？') }} {{ row.class_period or '未排' }} 節</small>
+                            </td>
+                            <td><span class="badge{% if not row.published %} off{% endif %}">{{ '上架' if row.published else '已下架' }}</span></td>
+                        </tr>
+                    {% else %}<tr><td colspan="4" class="empty">沒有符合條件的開班資料</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <span>{{ total }} 筆開班 · 第 {{ query.page }} / {{ pages }} 頁</span>
+            <div>
+                {% if query.page > 1 %}<a href="{{ page_link(query.page-1) }}">上一頁</a>{% endif %}
+                {% if query.page < pages %}<a href="{{ page_link(query.page+1) }}">下一頁</a>{% endif %}
+            </div>
+        </div>
+        {% if course %}
+            <div class="links">
+                <a class="secondary" href="{{ edit if mode=='rules' else rule_url }}">{{ '編輯開班' if mode=='rules' else '修課規則' }}</a>
+                <a class="{{ 'danger' if course.published else 'secondary' }}" href="{{ url_for('management.courses',selected=course.id,mode='visibility', _anchor='editor', **query) }}">{{ '下架' if course.published else '恢復上架' }}</a>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="panel" id="editor">
+        {% if mode == 'empty' %}
+            <h2>尚未選取開班</h2><p>請調整查詢條件，或新增開班。</p>
+        {% else %}
+            {% set action = '下架' if course and course.published else '恢復上架' %}
+            <h2>{{ {'new':'新增開班','edit':'編輯開班','visibility':'確認' ~ action,'rules':'編輯修課規則'}[mode] }}</h2>
+            {% if course %}
+                <p class="identity">{{ course.semester[:3] }}-{{ course.semester[3] }} ／ {{ course.course_code }} ／ {{ course.timetable_name }} · {{ course.course_name }}
+                    <br>{% if course.full_course_code %}{{ course.full_course_code }} · 班組 {{ course.class_group }} · {% endif %}週{{ days.get(course.class_day, '？') }} 第 {{ course.class_period }} 節</p>
+            {% endif %}
+            {% if errors %}<p class="notice error" role="alert">請修正標示的欄位，原資料已保留。</p>{% endif %}
+            <form class="editor" method="post" action="{{ url_for('management.save_course', selected=course.id if course else none, mode=mode, **query) }}">
+                {{ token() }}
+                {% if course %}<input type="hidden" name="version" value="{{ course.version }}">{% endif %}
+                {% if mode == 'visibility' %}
+                    <p class="notice {{ 'warn' if course.published else 'status' }}">
+                        {% if course.published %}下架後，公開查詢與推薦會隱藏這筆開班。學生原有的收藏及預排紀錄會保留，之後可恢復上架。
+                        {% else %}這筆開班將重新出現在公開課程查詢，符合推薦條件時也會列入推薦。{% endif %}
+                    </p>
+                    <input type="hidden" name="confirm" value="yes">
+                {% elif mode == 'rules' %}
+                    {% if not errors %}
+                        {% set values = dict(min_grade=rules.get('min_grade',''),min_credits=rules.get('min_credits',''),
+                            requires=rules.get('requires',[])|join(', '),manual='1' if rules.manual else '',
+                            repeatable='yes' if rules.repeatable is true else 'no' if rules.repeatable is false else '') %}
+                    {% endif %}
+                    <div class="pair">
+                        {{ field('min_grade', '最低年級', '不限') }}
+                        {{ field('min_credits', '最低已修學分', '不限') }}
+                    </div>
+                    {{ field('requires','先修課號','多個課號用逗號分隔') }}
+                    <label>已修過能否重修
+                        <select name="repeatable">
+                            {% for key, name in [('', '沿用原規定'), ('yes','可重修'), ('no','不可重修')] %}
+                                <option value="{{ key }}"{% if values.repeatable==key %} selected{% endif %}>{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label class="check"><input type="checkbox" name="manual" value="1"{% if values.manual=='1' %} checked{% endif %}>需人工確認修課資格</label>
+                    <small>規則會套用至這筆開班。資料不足時，學生會看到資格待確認。</small>
+                {% else %}
+                    {% if mode=='new' %}
+                        <small>同一班換星期或節次可另開一班。一筆開班可複選多節，例如第 5、6 節。</small>
+                        <div class="trio">
+                            {{ field('semester','學期','1151',true) }}
+                            {{ field('course_code','科目代碼','例如 0160',true) }}
+                            {{ field('timetable_name','班別','例如 資四三A',true) }}
+                        </div>
+                        <small>儲存後學期、課號與班別會鎖定。變更原開班的時間時，請選取該筆編輯。</small>
+                    {% endif %}
+                    {% if mode=='new' or errors.get('full_course_code') or errors.get('class_group') %}
+                        <div class="pair">
+                            {{ field('full_course_code','科目全碼','請填寫完整課號') }}
+                            {{ field('class_group','上課班組','例如 A0') }}
+                        </div>
+                        <small>學校課程請同時填寫科目全碼與上課班組。兩欄均留空時，系統會以科目代碼及班別比對。</small>
+                    {% endif %}
+                    {{ field('course_name','課程名稱','請輸入課名',true) }}
+                    <div class="trio">
+                        {{ field('credits','學分','0–30',true) }}
+                        {{ field('class_day','上課星期') }}
+                        <div class="field period-picker">
+                            <span id="period-label">上課節次</span>
+                            <details>
+                                <summary aria-labelledby="period-label period-value">
+                                    <span id="period-value">{{ '第 ' ~ selected_periods|join('、') ~ ' 節' if selected_periods else '請選擇節次' }}</span>
+                                </summary>
+                                <div class="period-options" role="group" aria-label="上課節次（可複選）">
+                                    {% for start, end in periods %}
+                                        <label><input type="checkbox" name="class_period" value="{{ loop.index }}"
+                                            {% if loop.index in selected_periods %}checked{% endif %}>
+                                            第 {{ loop.index }} 節 <small>{{ start }}–{{ end }}</small>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </details>
+                            {% if errors.get('class_period') %}<small class="invalid">{{ errors.class_period }}</small>{% endif %}
+                        </div>
+                    </div>
+                    <div class="pair">{{ field('teacher_name','授課教師') }}{{ field('classroom','教室') }}</div>
+                    <div class="pair">{{ field('class_weeks','上課週次','例如 全18週',true) }}{{ field('course_type','課別') }}</div>
+                {% endif %}
+                <div class="actions">
+                    <a class="secondary" href="{{ edit }}">取消</a>
+                    <button class="{{ 'danger' if mode=='visibility' and course.published else 'primary' }}" type="submit">
+                        {{ {'new':'建立開班','edit':'儲存變更','rules':'儲存規則','visibility':'確認' ~ action}[mode] }}
+                    </button>
+                </div>
+            </form>
+        {% endif %}
+    </section>
+</div>
+<details class="audit">
+    <summary>最近異動紀錄</summary>
+    {% for item in history %}
+        <p><time>{{ item.stamp }}</time> · {{ item.username }} · {{ item.action }} · {{ item.summary }}</p>
+    {% else %}<p>目前沒有異動紀錄。</p>{% endfor %}
+</details>

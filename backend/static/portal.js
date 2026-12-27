@@ -2,11 +2,19 @@ const programFilter = document.querySelector('.search-panel select[name="program
 const dropdowns = document.querySelectorAll(".filter-dropdown");
 
 function updateFilterSummary(dropdown) {
-    const selected = dropdown.querySelectorAll("input:checked").length;
-    dropdown.querySelector(".filter-value").textContent = selected ? selected + " 項" : "全部";
+    const selected = [...dropdown.querySelectorAll("input:checked")];
+    const value = dropdown.querySelector(".filter-value");
+    if (dropdown.closest("#preferences")) {
+        const labels = selected.map((input) => input.closest("label").textContent.trim());
+        value.textContent = labels.join("、") || "全部";
+        value.title = value.textContent;
+    } else {
+        value.textContent = selected.length ? selected.length + " 項" : "全部";
+    }
 }
 
 for (const dropdown of dropdowns) {
+    if (dropdown.closest("#preferences")) updateFilterSummary(dropdown);
     dropdown.addEventListener("change", () => updateFilterSummary(dropdown));
     dropdown.addEventListener("toggle", () => {
         if (!dropdown.open) return;
@@ -55,8 +63,12 @@ if (periodRange) {
         for (const input of [start, end]) {
             const [from, to] = times[input.valueAsNumber - 1];
             const label = "第 " + input.value + " 節 " + from + "–" + to;
-            periodRange.querySelector('output[for="' + input.id + '"]').value =
-                (input === start ? "起始 " : "結束 ") + label;
+            const output = periodRange.querySelector('output[for="' + input.id + '"]');
+            if (periodRange.classList.contains("rec-period")) {
+                output.value = "第 " + input.value + " 節 · " + (input === start ? from : to);
+            } else {
+                output.value = (input === start ? "起始 " : "結束 ") + label;
+            }
             input.setAttribute("aria-valuetext", label);
         }
         track.style.setProperty("--from", (start.valueAsNumber - 1) / (times.length - 1) * 100 + "%");
@@ -312,4 +324,10 @@ document.addEventListener("submit", async (event) => {
     } finally {
         button.removeAttribute("aria-disabled");
     }
+});
+
+
+const recommendationFilter = document.querySelector('.rec-strict input[name="strict"]');
+recommendationFilter?.addEventListener("change", () => {
+    recommendationFilter.form.requestSubmit();
 });
