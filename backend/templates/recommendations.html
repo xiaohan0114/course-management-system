@@ -1,0 +1,140 @@
+{% from "favorite_control.html" import favorite_control %}
+{% from "schedule_controls.html" import schedule_control %}
+{% from "course_detail_link.html" import course_detail_link %}
+{% from "search_filters.html" import search_filter %}
+
+<form class="rec-panel" id="preferences" method="post" action="{{ url_for('portal.recommendations') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="rec-heading">
+        <h2>推薦條件</h2>
+        <div class="rec-profile">
+            <strong>模擬修課資料</strong>
+            <details>
+                <summary>{% if profile %}{{ profile.name }}・{{ profile.program }} {{ profile.grade }} 年級{% else %}學籍待確認{% endif %}</summary>
+                <p>示範用學籍與已修課號，未連接校方 ePortfolio。</p>
+                <p>模擬已修課號：{% if completed is none %}讀取失敗{% elif completed %}{{ completed | sort | join('、') }}{% else %}沒有已修科目{% endif %}</p>
+            </details>
+        </div>
+    </div>
+    <div class="rec-fields">
+        <label class="search-filter">學期
+            <select name="term" title="{{ term_label }}"><option value="{{ prefs.term }}">{{ prefs.term[:3] }}-{{ prefs.term[3] }} 學期</option></select>
+        </label>
+        <label class="search-filter">比對課表
+            <select name="record">
+                <option value="0">預排草稿（{{ draft_count }} 門）</option>
+                {% for key, record in records.items() %}
+                    <option value="{{ key }}"{% if prefs.record == key %} selected{% endif %}>草稿 ＋ {{ record[0] }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        {{ search_filter(('categories', '偏好分類／學程', options), prefs) }}
+        {{ search_filter(('weekdays', '偏好星期', day_options), prefs) }}
+        <fieldset class="period-range rec-period" data-period-times='{{ period_times | tojson }}'>
+            <legend class="visually-hidden">偏好上課節次</legend>
+            <div class="period-controls">
+                <label for="period_from">起始節次
+                    <output for="period_from">第 {{ prefs.start }} 節 · {{ period_times[prefs.start - 1][0] }}</output>
+                </label>
+                <label for="period_to">結束節次
+                    <output for="period_to">第 {{ prefs.end }} 節 · {{ period_times[prefs.end - 1][1] }}</output>
+                </label>
+            </div>
+            <div class="period-track">
+                {% for key, label in [('start', '起始節次'), ('end', '結束節次')] %}
+                    {% set period = prefs[key] %}
+                    {% set start, end = period_times[period - 1] %}
+                    <input type="range" name="{{ key }}" id="{{ 'period_from' if key == 'start' else 'period_to' }}"
+                           min="1" max="{{ period_times | length }}" step="1" value="{{ period }}"
+                           aria-label="{{ label }}" aria-valuetext="第 {{ period }} 節 {{ start }}–{{ end }}">
+                {% endfor %}
+            </div>
+        </fieldset>
+        <button type="submit">更新推薦</button>
+    </div>
+    <div class="rec-note">
+        <span>已排入草稿的課程會自動排除。{% if prefs.record != '0' %}目前也會排除並比對所選課表的課程。{% endif %}</span>
+        <a href="{{ url_for('portal.edit_schedule') }}">查看預排草稿 →</a>
+    </div>
+</form>
+
+<section aria-labelledby="rec-results" class="rec-list">
+    <div class="rec-heading">
+        <h2 id="rec-results">推薦結果 <span>{{ total }} 門課程</span></h2>
+        <label class="rec-strict">
+            <input form="preferences" type="checkbox" name="strict" value="1"{% if prefs.strict %} checked{% endif %}>
+            僅顯示資格已確認且不衝堂
+        </label>
+    </div>
+    {% if items %}
+        <p class="rec-meta">資格符合的課程優先，組內依適配度排序。{% if denominator %}本次採計 {{ denominator }} 分，換算為百分制。{% else %}目前沒有可計分的項目。{% endif %}</p>
+    {% endif %}
+    {% for item in items %}
+        {% set course = item.course %}
+        <article class="rec-card" id="course-{{ course.id }}">
+            <div class="rec-info">
+                <div class="rec-title">
+                    <h3>{{ course.course_name }}</h3>
+                    {{ favorite_control(course, course.id in favorite_ids, csrf_token, view, {}) }}
+                </div>
+                <p>{{ course.course_code }} · {{ course.timetable_name or '班級待確認' }} · {{ course.credits }} 學分
+                    · {{ item.time }}
+                </p>
+                <div class="rec-tags">
+                    <span class="{{ 'ok' if item.eligible else 'pending' }}">{{ '資格符合' if item.eligible else '修課資格待確認' }}</span>
+                    {% for label in ['本系', '分類', '時段'] %}
+                        {% if item.checks[label][0] %}<span class="ok">{{ item.checks[label][1] }}</span>{% endif %}
+                    {% endfor %}
+                    <span class="{{ 'ok' if item.free else 'pending' if item.free is none else 'conflict' }}">
+                        {{ '預排不衝堂' if item.free else '衝堂待確認' if item.free is none else '預排衝堂' }}
+                    </span>
+                </div>
+                {% if not item.eligible or not item.free %}
+                    <p class="rec-warning">
+                        {% if not item.eligible %}{{ item.checks['資格'][1] }}{% endif %}
+                        {% if not item.eligible and not item.free %} · {% endif %}
+                        {% if not item.free %}{{ item.checks['不衝堂'][1] }}{% endif %}
+                    </p>
+                {% endif %}
+            </div>
+            <div class="rec-score">
+                <div class="rec-score-line"><span class="visually-hidden">適配度</span>
+                    {% if item.display is not none %}<strong>{{ item.display }}</strong><span>/ 100</span>
+                    {% else %}<b>資料不足</b>{% endif %}
+                </div>
+                <details>
+                    <summary>查看分數<span class="visually-hidden">：{{ course.course_name }}</span></summary>
+                    <ul>
+                        {% for key, check in item.checks.items() %}
+                            <li>{{ key }} {% if key in active %}{{ active[key] if check[0] else 0 }} / {{ active[key] }}{% else %}未計分{% endif %}
+                                <small>{{ check[1] }}</small>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    {% if item.display is not none %}<small>{{ item.points }} ÷ {{ denominator }} × 100 ≈ {{ item.display }} 分</small>{% endif %}
+                </details>
+            </div>
+            <div class="rec-actions">
+                {{ course_detail_link(course, {'source': 'recommendations', 'page': page}, compact=true) }}
+                {% if item.can_schedule %}
+                    {{ schedule_control(course, false, csrf_token, show_feedback=true, results_url=url_for('portal.recommendations', page=page, _anchor='rec-results')) }}
+                {% endif %}
+            </div>
+        </article>
+    {% else %}
+        <div class="empty">
+            <h3>目前沒有符合條件的課程</h3>
+            {% if prefs.strict %}<p>可取消「僅顯示資格已確認且不衝堂」，檢視資格或時段待確認的課程。</p>{% endif %}
+            <a href="#preferences">調整推薦偏好</a>
+        </div>
+    {% endfor %}
+    {% if pages > 1 %}
+        <nav class="pagination" aria-label="推薦結果分頁">
+            {% for n in range(1, pages+1) if n in (1,pages) or (n-page)|abs <= 2 %}
+                {% if loop.previtem is defined and n-loop.previtem > 1 %}<span>…</span>{% endif %}
+                {% if n == page %}<span class="pagination-current" aria-current="page">{{ n }}</span>
+                {% else %}<a href="{{ url_for('portal.recommendations', page=n, _anchor='rec-results') }}">{{ n }}</a>{% endif %}
+            {% endfor %}
+        </nav>
+    {% endif %}
+</section>

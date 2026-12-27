@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    {% set titles = {'search': '課程查詢', 'favorites': '收藏清單', 'schedule': '課表預排', 'detail': '課程詳細'} %}
+    {% set titles = {'search': '課程查詢', 'favorites': '收藏清單', 'schedule': '課表預排', 'detail': '課程詳細', 'recommendations': '個人化課程推薦'} %}
     <title>{{ titles[view] }}｜北護課程查詢系統</title>
     {% if view == 'search' %}
         {% set description = '查詢北護課程、教師與上課時段，並匯出 Excel。學生登入後可收藏課程及預排每週課表。' %}
@@ -17,6 +17,9 @@
     {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
     <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
+    {% if view == 'recommendations' %}
+        <link rel="stylesheet" href="{{ url_for('static', filename='recommendations.css') }}">
+    {% endif %}
     {% if student %}<script src="{{ url_for('static', filename='schedule.js') }}" defer></script>{% endif %}
 </head>
 <body>
@@ -43,16 +46,16 @@
     <aside class="sidebar">
         {% if not student %}
             <form class="login" method="post" action="{{ url_for('portal.sign_in') }}" aria-labelledby="login-title">
-                <h2 id="login-title">學生登入</h2>
+                <h2 id="login-title">帳號登入</h2>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <label for="student-number">學號</label>
+                <label for="student-number">帳號</label>
                 <input id="student-number" name="username" autocomplete="username"
-                       inputmode="numeric" pattern="[0-9]+" maxlength="50" required>
+                       placeholder="學號或管理帳號" maxlength="50" required>
                 <label for="student-password">密碼</label>
                 <input id="student-password" name="password" type="password"
                        autocomplete="current-password" maxlength="128" required
                        aria-describedby="password-hint">
-                <small id="password-hint">初始密碼為身分證字號後六碼</small>
+                <small id="password-hint">學生請使用學號，管理者請使用管理帳號。</small>
                 <button type="submit">登入</button>
             </form>
         {% endif %}
@@ -64,12 +67,14 @@
                         <span class="nav-icon" aria-hidden="true">{{ icon }}</span>{{ titles[kind] }}
                     </a>
                 {% endfor %}
+                <a href="{{ url_for('portal.recommendations') }}"{% if view == 'recommendations' %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">✦</span>個人化推薦</a>
             {% endif %}
         </nav>
     </aside>
     <main>
         <header class="page-header{% if schedule_overview %} schedule-page-header{% endif %}">
             <h1>{{ titles[view] }}</h1>
+            {% if view == 'recommendations' %}<p class="rec-intro">依修課資格、個人偏好與預排課表排序</p>{% endif %}
             {% if schedule_overview %}
                 <a class="schedule-primary-link" href="{{ url_for('portal.edit_schedule') }}">新增預排課程</a>
             {% endif %}
@@ -139,6 +144,8 @@
             <section id="course-search-results" aria-labelledby="results">
                 {% include "search_results_section.html" %}
             </section>
+        {% elif view == 'recommendations' %}
+            {% include 'recommendations.html' %}
         {% elif view == 'detail' %}
             <p class="course-detail-back"><a class="course-detail-link" href="{{ return_url }}">← {{ return_label }}</a></p>
             {% include "course_detail.html" %}

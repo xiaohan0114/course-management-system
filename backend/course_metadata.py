@@ -5,6 +5,7 @@ from functools import lru_cache
 from config import DATABASE_DIR
 
 
+COURSE_TYPES = ("專業必修", "專業選修", "通識必修", "通識選修")
 IDENTITY_FIELDS = ("course_code", "course_name", "timetable_name", "class_day", "class_period")
 
 # 115-1 系所代碼第三碼代表部別。
@@ -35,7 +36,10 @@ def _course_details():
 def get_course_metadata(course):
     detail = _course_details().get(str(course["id"]))
     identity = [str(course[field] or "").strip() for field in IDENTITY_FIELDS]
-    return detail if detail and detail["identity"] == identity else {}
+    info = detail if detail and detail["identity"] == identity else {}
+    if "full_course_code" in course.keys() and course["full_course_code"]:
+        return {**info, "full_course_code": course["full_course_code"], "class_group": course["class_group"]}
+    return info
 
 
 def matching_course_ids(courses, divisions, content_types):
