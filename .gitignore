@@ -18,3 +18,4 @@ venv/
 *.db-shm
 *.db-wal
 /database/course_details_1151.json
+/database/student_progress/

@@ -5,12 +5,14 @@
     <ul class="search-results-list" aria-label="符合條件的課程">
         {% for course in courses.data %}
             {% set course_type = course.course_type.split('(', 1)[0] if course.course_type else '課別未提供' %}
-            <li class="course-strip" id="course-{{ course.id }}">
+            <li class="course-strip{% if course.progress %} course-strip--{{ course.progress }}{% endif %}" id="course-{{ course.id }}">
                 <div class="course-strip-summary">
                     <span class="course-strip-code"><small>課程代碼</small>{{ course.course_code }}</span>
                     <span class="course-strip-title">
                         <strong>{{ course.course_name }}</strong>
-                        {% if student and course.id in completed_course_ids %}<span class="completed-course-badge">已修過</span>{% endif %}
+                        {% if course.progress %}
+                            <span class="course-progress">{{ '正在修' if course.progress == 'enrolled' else '已修過' }}</span>
+                        {% endif %}
                         <small>{{ course.timetable_name or '班級未提供' }}{% if course.teacher_name %} · {{ course.teacher_name }}{% endif %}</small>
                     </span>
                     <span class="course-strip-time">

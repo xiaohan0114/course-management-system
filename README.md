@@ -49,6 +49,15 @@ if (-not (Test-Path -LiteralPath .env)) {
 
 `init_db.py` 會從 `database/seed.sql` 匯入課程，`init_users.py` 會建立使用者資料表。`.env` 需要至少 32 字元的 `SECRET_KEY`，金鑰和本機資料庫均由 `.gitignore` 排除。
 
+### 115-1 搜尋篩選與個人修課標示
+
+「部別」與「課程內容分類」皆可複選。同組符合任一選項即可，不同組須同時符合。分頁與 Excel 匯出會沿用篩選條件。
+
+在部署主機的專案目錄內設定以下檔案，並重新載入 Flask。請將這些檔案放在公開靜態目錄之外，Git 會忽略這些路徑。
+
+- `database/course_details_1151.json` 以課程資料列 ID 為鍵。每筆的 `identity` 依序包含課號、課名、班級、星期與節次，須與課庫一致。部別取自 `department_code` 第三碼，內容分類依 `notes` 的標記判斷。缺檔時仍可使用一般查詢。
+- `database/student_progress/<學號>.json` 只供該學生登入後顯示。將已通過的課名放入 `completed` 陣列，將在修班次放入 `enrolled` 陣列，每筆依序為課號、星期、逗號分隔的節次和班級，皆為字串。課名相同的班次會標綠色「已修過」，在修班次優先標黃色「正在修」。換學期時請更新在修班次。
+
 ### 3. 建立學生帳號
 
 只需查詢課程時可跳過此步驟。請將範例學號與姓名換成要建立的資料，依提示輸入六位數初始密碼。
@@ -66,28 +75,3 @@ if (-not (Test-Path -LiteralPath .env)) {
 - [課程查詢首頁](http://127.0.0.1:5053/)
 - [課程查詢 API](http://127.0.0.1:5053/api/courses)
 - [系統健康檢查](http://127.0.0.1:5053/api/health)
-
-
-## 本機／測試環境的角色初始化
-
-角色功能上線前，先在本機或測試資料庫執行：
-
-    .\.venv\Scripts\python.exe database\migrate_user_roles.py
-
-此程式只新增角色欄位，既有帳號預設為學生，不重建使用者資料。
-
-完成遷移後，可透過 Flask CLI 互動建立第一位系統管理者；初始密碼會以隱藏輸入方式詢問，不需寫在命令列或程式碼中：
-
-    .\.venv\Scripts\python.exe -m flask --app backend/app.py bootstrap-system-admin system_admin_account "系統管理者"
-
-此命令只會在尚無啟用中的系統管理者時建立新帳號，且不會把既有學生帳號升級。請先在本機或測試環境驗證遷移與登入權限，再另行安排部署程序。
-
-### 修課紀錄與課程管理
-
-角色欄位遷移及首次系統管理者建立後，在本機或測試資料庫執行一次：
-
-    .\.venv\Scripts\python.exe database\migrate_admin_features.py
-
-系統管理者可在「學生修課紀錄」頁選擇學生並匯入 UTF-8 CSV。CSV 是展示資料，不是學校正式 ePortfolio。課程只依唯一且完全相同的課程代碼配對；無對應或重複代碼會保留為待確認。數字成績至少 60 分且課程代碼唯一對應才會顯示「已修過」。
-
-課程管理者可在管理工作台新增、編輯課程、匯入 CSV，並維護顯示於課程詳情的修課規則說明。課程 CSV 欄位依序為 `course_code, teacher_name, course_name, credits, class_weeks, course_type, classroom, class_day, class_period, timetable_name`。匯入只新增資料，不會覆蓋或刪除既有課程。
