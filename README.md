@@ -78,12 +78,25 @@ if (-not (Test-Path -LiteralPath .env)) {
 - [課程查詢 API](http://127.0.0.1:5053/api/courses)
 - [系統健康檢查](http://127.0.0.1:5053/api/health)
 
+## 系統管理者登入
+
+完成資料庫初始化後，在專案根目錄啟用虛擬環境，執行下列指令並依提示輸入兩次密碼。若 `system` 已存在，指令會停止並保留既有帳號。
+
+```sh
+python -m flask --app backend/app.py create-system-admin system
+```
+
+使用系統管理者帳號登入後，可從左側選單開啟以下功能。
+
+- **帳號與角色** 可搜尋帳號，檢查異動前後的角色與狀態後確認變更。變更角色或停用帳號會使原登入失效。系統會保留至少一位已啟用的系統管理者。
+- **推薦規則設定** 可調整五項權重，每項為 0 至 100 的整數，合計須為 100。發布時記錄版本、發布人及時間，學生下次查詢推薦時套用。
+
 ## 課程管理者登入
 
 完成課程與使用者資料表初始化後，可在專案根目錄執行以下指令建立課程管理者。系統會提示輸入兩次密碼，請在各部署環境使用獨立密碼。若帳號已存在，指令會停止並保留原有資料。
 
 ```sh
-python -m flask --app backend/app.py create-course-manager system
+python -m flask --app backend/app.py create-course-manager class
 ```
 
 使用首頁的帳號登入表單即可進入後台，學生帳號僅能使用學生功能。

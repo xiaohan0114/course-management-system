@@ -26,7 +26,10 @@ COLUMNS = {
 }
 
 
-def setup_manager(db, username, password):
+def setup_manager(db, username, password, *, role="course_manager"):
+    names = {"course_manager": "課程管理者", "system_admin": "系統管理者"}
+    if role not in names:
+        raise ValueError("無效的管理者角色。")
     valid, reason = validate_username(username)
     if not valid or username.isdecimal():
         raise ValueError(reason if not valid else "管理者帳號不可使用純數字學號。")
@@ -55,8 +58,21 @@ def setup_manager(db, username, password):
             file_name TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, expires INTEGER NOT NULL
         )""")
         db.execute("""INSERT INTO users(username, password_hash, name, email, role)
-                      VALUES (?, ?, '課程管理者', ?, 'course_manager')""",
-                   (username, digest, f"{username}@manager.invalid"))
+                      VALUES (?, ?, ?, ?, ?)""",
+                   (username, digest, names[role], f"{username}@manager.invalid", role))
+
+
+@click.command("create-system-admin")
+@click.argument("username")
+@click.password_option(prompt="系統管理者密碼", confirmation_prompt="請再次輸入密碼")
+@with_appcontext
+def create_system_admin(username, password):
+    """建立獨立系統管理帳號，密碼由主機操作員輸入。"""
+    try:
+        setup_manager(get_db(), username.strip(), password, role="system_admin")
+    except (ValueError, sqlite3.Error) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo("系統管理者已建立。")
 
 
 @click.command("create-course-manager")

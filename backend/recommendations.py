@@ -8,11 +8,12 @@ from pathlib import Path
 from flask import current_app, flash, redirect, request, url_for
 
 from config import DATABASE_DIR
+from recommendation_rules import DEFAULT_WEIGHTS, published_rules
 from course_metadata import CONTENT_TYPES, get_course_metadata
 from course_times import PERIOD_TIMES, meeting_weeks, scheduled_periods
 
 TERM = "1151"  # The current courses table and working draft contain one semester.
-WEIGHTS = {"資格": 25, "本系": 20, "分類": 25, "時段": 15, "不衝堂": 15}
+WEIGHTS = DEFAULT_WEIGHTS
 # Published demo rules only. These keys are subject codes, not student identifiers.
 DEMO_RULES = {
     "0124": {"repeatable": False},
@@ -335,7 +336,7 @@ def recommendation_page(*, student, render, categories, drafts, records_db, favo
         flash(warning, "error")
     elif not profile:
         flash("缺少模擬學籍，修課資格待確認。", "status")
-    weights = current_app.config.get("RECOMMENDATION_WEIGHTS", WEIGHTS)
+    weights = published_rules(db)["weights"]
     if not isinstance(weights, dict) or any(
             name not in WEIGHTS or type(value) is not int or value < 0
             for name, value in weights.items()):

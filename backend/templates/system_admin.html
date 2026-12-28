@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {% set title = '帳號與角色管理' if tab == 'accounts' else '推薦規則設定' %}
+    <title>{{ title }}｜北護課程查詢系統</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='management.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='system_admin.css') }}">
+    <script defer src="{{ url_for('static', filename='system_admin.js') }}"></script>
+</head>
+<body>
+{% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+<header class="top">
+    <a class="brand" href="{{ url_for('admin.accounts') }}">
+        <img src="{{ url_for('static', filename='ntunhs-logo.png') }}" alt="" width="36" height="36">
+        北護課程查詢系統
+    </a>
+    <div class="account">
+        <span>{{ admin.username }}</span>
+        <form method="post" action="{{ url_for('portal.sign_out') }}">
+            {{ token() }}<button type="submit" class="logout">登出</button>
+        </form>
+    </div>
+</header>
+<div class="shell">
+    <aside>
+        <p class="section-label">系統管理者</p>
+        <nav aria-label="系統管理">
+            <a href="{{ url_for('admin.accounts') }}" {% if tab=='accounts' %}aria-current="page"{% endif %}>帳號與角色</a>
+            <a href="{{ url_for('admin.rules') }}" {% if tab=='rules' %}aria-current="page"{% endif %}>推薦規則設定</a>
+        </nav>
+    </aside>
+    <main>
+        <div class="heading"><h1>{{ title }}</h1></div>
+        {% for category, message in get_flashed_messages(with_categories=true) %}
+            <p class="notice {{ category }}" role="status">{{ message }}</p>
+        {% endfor %}
+        {% if error %}<p role="alert" class="notice error">{{ error }}</p>{% endif %}
+        {% if tab == 'accounts' %}
+            {% include 'admin_accounts.html' %}
+        {% else %}
+            {% include 'admin_rules.html' %}
+        {% endif %}
+    </main>
+</div>
+</body>
+</html>

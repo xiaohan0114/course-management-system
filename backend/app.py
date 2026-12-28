@@ -10,7 +10,8 @@ from routes.auth import auth_bp
 from routes.account_pages import account_pages
 from routes.portal import portal
 from routes.management import management
-from course_admin import create_course_manager
+from routes.system_admin import admin
+from course_admin import create_course_manager, create_system_admin
 from student_accounts import create_student
 
 # ==========================================
@@ -43,6 +44,8 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(account_pages)
 app.register_blueprint(portal)
 app.register_blueprint(management)
+app.register_blueprint(admin)
+app.cli.add_command(create_system_admin)
 app.cli.add_command(create_course_manager)
 app.cli.add_command(create_student)
 

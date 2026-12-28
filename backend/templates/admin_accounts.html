@@ -1,0 +1,91 @@
+<form class="filters" method="get">
+    <label>帳號搜尋<input type="search" name="q" maxlength="50" value="{{ filters.q }}" placeholder="輸入帳號或學號"></label>
+    <label>角色
+        <select name="group">
+            <option value="">全部角色</option>
+            {% for key, label in roles.items() %}
+                <option value="{{ key }}" {% if filters.group == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>狀態
+        <select name="status">
+            <option value="">全部狀態</option>
+            <option value="1" {% if filters.status=='1' %}selected{% endif %}>啟用</option>
+            <option value="0" {% if filters.status=='0' %}selected{% endif %}>停用</option>
+        </select>
+    </label>
+    <button class="primary" type="submit">搜尋</button>
+    <a class="reset" href="{{ url_for('admin.accounts') }}">清除條件</a>
+</form>
+<div class="workspace">
+    <section aria-label="帳號清單">
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>帳號</th><th>角色</th><th>狀態</th></tr></thead>
+                <tbody>
+                {% for user in users %}
+                    <tr {% if user == target %}class="current"{% endif %}>
+                        <td><a href="{{ url_for('admin.accounts', selected=user.id, **filters) }}#edit"
+                               {% if user == target %}aria-current="true"{% endif %}>{{ user.username }}</a>
+                            {% if user.id==admin.id %}<small>本人</small>{% endif %}</td>
+                        <td>{{ roles[user.role] }}</td>
+                        <td><span class="badge {{ 'off' if not user.is_active }}">{{ '啟用' if user.is_active else '停用' }}</span></td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="3" class="empty">查無符合條件的帳號</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="identity">共 {{ users|length }} 筆帳號{% if target %}　｜　已選取 {{ target.username }}{% endif %}</p>
+    </section>
+    {% if target %}
+    <section class="panel" id="edit">
+        <h2>{{ '確認帳號異動' if preview else '調整角色與狀態' }}</h2>
+        <p class="identity">目標帳號　<strong>{{ target.username }}</strong></p>
+        <form method="post" class="editor">
+            {{ token() }}
+            <input type="hidden" name="user_id" value="{{ target.id }}">
+            {% if preview %}
+                <input type="hidden" name="confirmation" value="{{ preview }}">
+                <input type="hidden" name="role" value="{{ change.role }}">
+                <input type="hidden" name="state" value="{{ change.state }}">
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>項目</th><th>原設定</th><th>新設定</th></tr></thead>
+                        <tbody>
+                            <tr><td>角色</td><td>{{ roles[target.role] }}</td><td><strong>{{ roles[change.role] }}</strong></td></tr>
+                            <tr><td>狀態</td><td>{{ '啟用' if target.is_active else '停用' }}</td><td><strong>{{ '啟用' if change.state else '停用' }}</strong></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="notice">目前設定　{{ roles[target.role] }} · {{ '啟用' if target.is_active else '停用' }}</p>
+                <label>新角色
+                    <select name="role">
+                        {% for key, label in roles.items() %}
+                            <option value="{{ key }}" {% if key == target.role %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>帳號狀態
+                    <select name="state">
+                        <option value="1" {% if target.is_active %}selected{% endif %}>啟用</option>
+                        <option value="0" {% if not target.is_active %}selected{% endif %}>停用</option>
+                    </select>
+                </label>
+            {% endif %}
+            <small>角色變更或停用後，該帳號的登入將立即失效。系統須保留至少一位啟用的系統管理者。</small>
+            <div class="actions">
+                <a class="secondary" href="{{ url_for('admin.accounts', selected=target.id, **filters) }}">取消</a>
+                {% if preview %}
+                    <button type="submit" name="action" value="confirm" class="{{ 'primary' if change.state else 'danger' }}">確認變更</button>
+                {% else %}
+                    <button type="submit" name="action" value="preview" class="primary">檢查異動</button>
+                {% endif %}
+            </div>
+        </form>
+    </section>
+    {% endif %}
+</div>

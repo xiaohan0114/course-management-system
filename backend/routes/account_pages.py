@@ -6,6 +6,7 @@ from routes.auth import get_profile, login_account, logout
 
 
 account_pages = Blueprint("account_pages", __name__)
+STAFF_HOME = {"system_admin": "admin.accounts", "course_manager": "management.courses"}
 
 
 @account_pages.before_request
@@ -52,8 +53,8 @@ def account_form(title, submit, destination, fields):
         if 200 <= status < 300:
             if request.endpoint == "account_pages.sign_in":
                 profile, status = get_profile()
-                if status == 200 and profile.get_json()["data"].get("role") == "course_manager":
-                    return redirect(url_for("management.courses"), code=303)
+                if status == 200:
+                    destination = STAFF_HOME.get(profile.get_json()["data"].get("role"), destination)
             return redirect(url_for(destination), code=303)
         error = result.get_json()["message"]
         values = {

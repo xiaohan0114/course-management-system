@@ -1,0 +1,47 @@
+<p class="subtitle">調整五項權重，發布後套用至學生下一次推薦查詢。</p>
+<section class="panel version" aria-label="目前版本">
+    <span class="badge">目前生效</span>
+    <strong>版本 R{{ '%02d'|format(current.version) }}</strong>
+    <small>{% if current.actor %}{{ current.actor }} 發布於 {{ current.published }}（臺灣時間）{% else %}系統預設權重{% endif %}</small>
+</section>
+<form method="post" id="rule-form">
+    {{ token() }}
+    <input type="hidden" name="version" value="{{ current.version }}">
+    <div class="table-wrap">
+        <table class="weights">
+            <thead><tr><th>計分項目</th><th>命中條件</th><th>生效中</th><th>新權重（分）</th></tr></thead>
+            <tbody>
+            {% for key, (label, reason) in criteria.items() %}
+                <tr>
+                    <td><label for="score-{{ loop.index }}">{{ label }}</label></td>
+                    <td>{{ reason }}</td>
+                    <td>{{ current.weights[key] }}</td>
+                    <td><input type="text" inputmode="numeric" id="score-{{ loop.index }}" name="{{ key }}"
+                           data-current="{{ current.weights[key] }}" value="{{ values[key] }}" required
+                           autocomplete="off" aria-describedby="weight-tip"></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <div class="sum-row">
+            <div><strong>權重合計</strong><small id="weight-tip">每項限 0 至 100 的整數，合計須為 100 分。</small></div>
+            <div aria-live="polite"><strong><output id="total">{{ values.values()|map('int')|sum }}</output> / 100</strong>
+                <span class="badge" id="validity"></span></div>
+        </div>
+    </div>
+    <div class="notice fixed"><strong>固定判斷規則</strong>
+        <p>已確認資格不符的課程會排除。資料不足時標為待確認，缺漏項目不加分。未設定的偏好不列入計分。</p>
+    </div>
+    <div class="actions">
+        <a class="secondary" href="{{ url_for('admin.rules') }}">還原目前設定</a>
+        <button type="submit" class="primary" id="publish">確認發布</button>
+    </div>
+    <dialog aria-labelledby="confirm-title">
+        <h2 id="confirm-title">確認發布推薦規則？</h2>
+        <p>五項權重將一起生效，學生下次查詢時會套用新版本。</p>
+        <div class="actions">
+            <button type="button" id="cancel">取消</button>
+            <button class="primary" type="submit">發布新版本</button>
+        </div>
+    </dialog>
+</form>

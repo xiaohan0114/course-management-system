@@ -14,7 +14,7 @@ from course_progress import mark_course_progress
 from course_times import PERIOD_TIMES, meeting_weeks, schedule_conflicts, scheduled_periods, weeks_overlap
 from recommendations import recommendation_page
 from db import get_db
-from routes.account_pages import form_token, valid_form_token
+from routes.account_pages import STAFF_HOME, form_token, valid_form_token
 from routes.auth import get_profile, login_account, logout
 from routes.courses import find_course, query_courses
 
@@ -105,8 +105,8 @@ def load_student():
         response, status = get_profile()
         if status == 200:
             profile = response.get_json()["data"]
-            g.manager = profile.get("role") == "course_manager"
-            if profile.get("role", "student") == "student" and re.fullmatch(r"[0-9]{1,50}", profile["username"]):
+            g.staff_home = STAFF_HOME.get(profile.get("role"))
+            if profile.get("role", "student") == "student":
                 g.student = profile
         elif status >= 500:
             abort(status)
@@ -204,8 +204,8 @@ def export_courses(courses):
 @portal.get("/")
 @portal.get("/courses/export", endpoint="export_search", defaults={"export": True})
 def search(export=False):
-    if getattr(g, "manager", False):
-        return redirect(url_for("management.courses"), code=303)
+    if getattr(g, "staff_home", None):
+        return redirect(url_for(g.staff_home), code=303)
     query = {key: request.args.get(key, "") for key in SEARCH_FIELDS}
     for key, options in MULTI_FILTERS.items():
         query[key] = list(dict.fromkeys(value for value in request.args.getlist(key) if value in options))
@@ -343,8 +343,10 @@ def sign_in():
     result, status = login_account(request.form)
     if status != 200:
         flash(result.get_json()["message"], "login-error" if status == 401 else "error")
-    elif get_profile()[0].get_json().get("data", {}).get("role") == "course_manager":
-        return redirect(url_for("management.courses"), code=303)
+    else:
+        role = get_profile()[0].get_json().get("data", {}).get("role")
+        if role in STAFF_HOME:
+            return redirect(url_for(STAFF_HOME[role]), code=303)
     return redirect(url_for("portal.search"), code=303)
 
 
