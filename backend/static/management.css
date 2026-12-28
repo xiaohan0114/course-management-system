@@ -28,6 +28,7 @@ a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .brand img { border-radius: 7px; object-fit: contain; background: white; }
 .shell { display: grid; grid-template-columns: clamp(180px,16vw,238px) minmax(0,1fr); min-height: calc(100vh - 62px); }
 aside { background: var(--soft); padding: 28px 14px; }
+.section-label { color: var(--muted); font-size: .94rem; padding: 2px 12px 12px; }
 nav { display: grid; gap: 6px; }
 nav a { padding: 12px; border-radius: 8px; }
 nav a:hover, nav a[aria-current] { background: var(--active); text-decoration: none; }
@@ -111,6 +112,7 @@ h2 + .table-wrap { margin-top: 10px; }
 @media (max-width:1150px) {
     .shell { grid-template-columns: 1fr; display: block; }
     aside { display: flex; align-items: center; padding: 10px 14px; }
+    .section-label { display: none; }
     nav { display: flex; }
 }
 @media (max-width:920px) {

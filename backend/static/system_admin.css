@@ -4,7 +4,6 @@
 .weights input[aria-invalid="true"] { border-color: var(--red); background: #fff3ef; }
 .version, .sum-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .actions { flex-wrap: wrap; }
-.section-label { color: var(--muted); font-size: .94rem; padding: 2px 12px 12px; }
 .workspace section { min-width: 0; }
 .table-wrap { overflow: auto; }
 .table-wrap td, .table-wrap th { padding: 14px 16px; }
@@ -41,7 +40,6 @@ dialog p { margin: 18px 0; }
     .shell { display: block; }
     aside { padding: 10px 16px; }
 
-    .section-label { display: none; }
 }
 @media (max-width: 840px) {
     .workspace { grid-template-columns: 1fr; }

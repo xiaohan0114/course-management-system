@@ -6,7 +6,7 @@
     {% set titles = {'search': '課程查詢', 'favorites': '收藏清單', 'schedule': '課表預排', 'detail': '課程詳細', 'recommendations': '個人化課程推薦'} %}
     <title>{{ titles[view] }}｜北護課程查詢系統</title>
     {% if view == 'search' %}
-        {% set description = '查詢北護課程、教師與上課時段，並匯出 Excel。學生登入後可收藏課程及預排每週課表。' %}
+        {% set description = '用課名、老師姓名或上課時間，找到想修的北護課程。你可以將搜尋結果匯出成 Excel，也能在登入後收藏課程、試排每週課表。' %}
         <meta name="description" content="{{ description }}">
         <meta property="og:title" content="北護課程查詢系統">
         <meta property="og:type" content="website">

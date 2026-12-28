@@ -23,6 +23,7 @@
 </header>
 <div class="shell">
     <aside>
+        <p class="section-label">課程管理者</p>
         <nav aria-label="管理功能">
             <a href="{{ url_for('management.courses') }}" {% if tab=='courses' %}aria-current="page"{% endif %}>課程管理</a>
             <a href="{{ url_for('management.import_page') }}" {% if tab=='import' %}aria-current="page"{% endif %}>匯入課程資料</a>
