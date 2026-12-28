@@ -44,6 +44,12 @@ class RecoveryCodeTests(unittest.TestCase):
             self.assertIsNotNone(reset_password(self.db, "student", "0" * 16, self.new, self.new))
         self.assertIsNotNone(reset_password(self.db, "student", code, self.new, self.new))
 
+    def test_malformed_codes_count_toward_limit(self):
+        code = self.issue()
+        for wrong in ("123", "ZZZZ" * 4, "0" * 25, "12-34", "???"):
+            self.assertIsNotNone(reset_password(self.db, "student", wrong, self.new, self.new))
+        self.assertIsNotNone(reset_password(self.db, "student", code, self.new, self.new))
+
     def test_expiry(self):
         code = self.issue()
         with self.db:
