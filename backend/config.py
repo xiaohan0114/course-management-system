@@ -71,3 +71,14 @@ PERMANENT_SESSION_LIFETIME = timedelta(hours=2)
 
 # 不因每次請求而自動延長登入期限
 SESSION_REFRESH_EACH_REQUEST = False
+
+# Recovery is unavailable until a trusted public origin and SMTP service are configured.
+RECOVERY_BASE_URL = os.getenv("RECOVERY_BASE_URL", "")
+RECOVERY_SMTP_HOST = os.getenv("RECOVERY_SMTP_HOST", "")
+RECOVERY_SMTP_MODE = os.getenv("RECOVERY_SMTP_MODE", "starttls")
+RECOVERY_FROM = os.getenv("RECOVERY_FROM", "")
+RECOVERY_SMTP_USER = os.getenv("RECOVERY_SMTP_USER", "")
+RECOVERY_SMTP_PASSWORD = os.getenv("RECOVERY_SMTP_PASSWORD", "")
+if os.getenv("RECOVERY_SMTP_PORT"):
+    RECOVERY_SMTP_PORT = int(os.environ["RECOVERY_SMTP_PORT"])
+

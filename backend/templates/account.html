@@ -27,6 +27,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit">登出</button>
             </form>
+            <p><a href="{{ url_for('password_reset.connect') }}">驗證重設信箱</a></p>
         {% elif fields %}
             <form method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -41,6 +42,7 @@
                 {% endfor %}
                 <p>學生請使用學號，管理者請使用管理帳號。</p>
                 <button type="submit">{{ title }}</button>
+                <p><a href="{{ url_for('password_reset.forgot') }}">忘記密碼</a></p>
             </form>
         {% elif retry_url %}
             <a href="{{ retry_url }}">重新開啟頁面</a>
@@ -48,3 +50,4 @@
     </main>
 </body>
 </html>
+
