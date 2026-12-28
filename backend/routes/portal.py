@@ -530,7 +530,9 @@ def library(kind):
         return render_portal(kind, saved=rows, query={}, favorite_ids={row["id"] for row in rows},
                              scheduled_ids=saved_course_ids("schedule"))
 
-    return render_portal("schedule", schedule_overview=True, records=schedule_records())
+    draft = saved_courses("schedule")
+    return render_portal("schedule", schedule_overview=True, records=schedule_records(),
+                         draft_count=len(draft) if has_schedule_changes(draft) else 0)
 
 
 @portal.get("/schedule/edit")
@@ -541,10 +543,12 @@ def edit_schedule():
 @portal.post("/schedule/new")
 def new_schedule():
     db = schedule_records_db()
-    lists_db()
     with db:
-        clear_working_schedule(db)
-        clear_draft_source(db)
+        db.execute("BEGIN IMMEDIATE")
+        # Search and favorites add courses directly to the working schedule.
+        if not has_schedule_changes(saved_courses("schedule")):
+            clear_working_schedule(db)
+            clear_draft_source(db)
     return redirect(url_for("portal.edit_schedule"), code=303)
 
 

@@ -110,26 +110,47 @@ class ScheduleReturnTests(unittest.TestCase):
         self.sign_in(1)
         self.assertNotIn("data-unsaved", self.client.get("/schedule/edit").text)
 
-    def test_new_schedule_starts_blank_and_keeps_records(self):
-        self.change(1)
-        self.save("原課表")
-        self.change(2)
-        self.sign_in(2)
-        self.change(3)
-        self.sign_in(1)
+    def open_new_schedule(self):
         overview = self.client.get("/schedule")
         self.assertEqual(overview.status_code, 200)
         self.assertIn('action="/schedule/new"', overview.text)
         created = self.client.post("/schedule/new", data=dict(csrf_token=self.csrf))
         self.assertEqual(created.status_code, 303)
         self.assertEqual(created.location, "/schedule/edit")
-        blank = self.client.get("/schedule/edit")
-        self.assertEqual(blank.status_code, 200)
-        self.assertIn("0 門課 · 0 學分", blank.text)
-        self.assertNotIn("data-unsaved", blank.text)
-        self.assertIn("data-unsaved", self.change(3))
+        page = self.client.get(created.location)
+        self.assertEqual(page.status_code, 200)
+        return page.text
+
+    def test_new_schedule_keeps_courses_added_before_first_save(self):
+        self.assertIn("0 門課 · 0 學分", self.open_new_schedule())
+        self.change(1)
+        self.change(3)
+        self.assertIn("帶入 2 門課", self.client.get("/schedule").text)
+        page = self.open_new_schedule()
+        self.assertIn("2 門課 · 5 學分", page)
+        self.assertIn("測試課程", page)
+        self.assertIn("另一門課", page)
+        self.assertIn("data-unsaved", page)
+
+    def test_new_schedule_keeps_unsaved_additions_and_saved_record(self):
+        self.change(1)
+        self.save("原課表")
+        self.change(2)
+        self.sign_in(2)
+        self.change(3)
+        self.sign_in(1)
+        page = self.open_new_schedule()
+        self.assertIn("2 門課 · 4 學分", page)
+        self.assertIn("data-unsaved", page)
+        self.assertIn("1 門課 · 2 學分", self.client.get("/schedule/records/1").text)
+        self.assertNotIn("data-unsaved", self.change(2, "remove"))
         self.sign_in(2)
         self.assertIn("1 門課 · 3 學分", self.client.get("/schedule/edit").text)
-        with app.app_context():
-            self.assertEqual([row[0] for row in db.get_db().execute(
-                "SELECT name FROM schedule_records WHERE user_id = 1 ORDER BY id")], ["原課表"])
+
+    def test_new_schedule_starts_blank_after_saving_unchanged_courses(self):
+        self.change(1)
+        self.save("原課表")
+        blank = self.open_new_schedule()
+        self.assertIn("0 門課 · 0 學分", blank)
+        self.assertNotIn("data-unsaved", blank)
+        self.assertIn("1 門課 · 2 學分", self.client.get("/schedule/records/1").text)
