@@ -1,12 +1,15 @@
 """UC-12 account access and UC-13 recommendation publishing."""
 import sqlite3
+import time
 from contextlib import contextmanager
 
 from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template,
                    request, session, url_for)
 from itsdangerous import BadData, URLSafeTimedSerializer
 
+from auth_utils import verify_password
 from db import get_db
+from recovery_codes import REQUEST_SECONDS, ensure_recovery_table, issue_code
 from recommendation_rules import CRITERIA, publish, published_rules
 from routes.account_pages import form_token, valid_form_token
 from routes.auth import get_profile
@@ -146,11 +149,16 @@ def accounts():
             current_app.logger.exception("Account update failed")
             error = "帳號異動儲存失敗，請稍後重試。"
 
+    ensure_recovery_table(db)
     users = db.execute("""
-        SELECT id, username, role, is_active FROM users
+        SELECT id, username, role, is_active, EXISTS (
+            SELECT 1 FROM password_resets r WHERE r.user_id=users.id
+            AND r.session_version=users.session_version AND r.requested_at>?
+        ) AS requested FROM users
         WHERE instr(lower(username),lower(?))>0 AND (?='' OR role=?)
           AND (?='' OR CAST(is_active AS TEXT)=?) ORDER BY username
-    """, (filters["q"], filters["group"], filters["group"], filters["status"], filters["status"])).fetchall()
+    """, (int(time.time()) - REQUEST_SECONDS, filters["q"], filters["group"], filters["group"],
+          filters["status"], filters["status"])).fetchall()
     target = next((row for row in users if row["id"] == selected), None)
     if "selected" in request.args and not target and not error:
         error = "清單中找不到此帳號，請重新查詢。"
@@ -158,6 +166,27 @@ def accounts():
         target = users[0]
     return screen("accounts", users=users, filters=filters, target=target,
                   error=error, preview=preview, change=change if preview else None)
+
+
+@admin.post("/accounts/<int:user_id>/reset-code")
+def reset_code(user_id):
+    db = get_db()
+    ensure_recovery_table(db)
+    try:
+        if request.form.get("verified") != "yes":
+            raise ValueError("請先核對申請人的身分。")
+        actor = db.execute("SELECT password_hash FROM users WHERE id=?", (g.admin["id"],)).fetchone()
+        if not actor or not verify_password(actor["password_hash"], request.form.get("admin_password", "")):
+            raise ValueError("系統管理者密碼錯誤，請重新輸入。")
+        with admin_transaction(db):
+            user = target_user(db, user_id)
+            if not user["is_active"] or user["role"] == "system_admin":
+                raise ValueError("僅可為啟用中的學生或課程管理者核發驗證碼。")
+            code = issue_code(db, user_id, g.admin["id"])
+    except (ValueError, sqlite3.Error) as exc:
+        flash(str(exc) if isinstance(exc, ValueError) else "核發失敗，請稍後再試。", "error")
+        return redirect(url_for("admin.accounts", selected=user_id), code=303)
+    return screen("accounts", issued_code=code, recipient=user["username"])
 
 
 @admin.route("/rules", methods=["GET", "POST"])

@@ -28,6 +28,7 @@
                     <tr {% if user == target %}class="current"{% endif %}>
                         <td><a href="{{ url_for('admin.accounts', selected=user.id, **filters) }}#edit"
                                {% if user == target %}aria-current="true"{% endif %}>{{ user.username }}</a>
+                            {% if user.requested and user.is_active %}<small>已申請重設密碼</small>{% endif %}
                             {% if user.id==admin.id %}<small>本人</small>{% endif %}</td>
                         <td>{{ roles[user.role] }}</td>
                         <td><span class="badge {{ 'off' if not user.is_active }}">{{ '啟用' if user.is_active else '停用' }}</span></td>
@@ -86,6 +87,26 @@
                 {% endif %}
             </div>
         </form>
+        {% if not preview and target.is_active and target.requested %}
+            <section class="reset-panel">
+                <h2>重設密碼</h2>
+                {% if target.role == 'system_admin' %}
+                    <p>請由主機管理人員核對身分後，從終端機核發驗證碼。</p>
+                {% else %}
+                    <form class="editor" method="post" action="{{ url_for('admin.reset_code', user_id=target.id) }}">
+                        {{ token() }}
+                        <label class="check"><input name="verified" type="checkbox" value="yes" required>
+                            已透過校方資料或當面核對 {{ target.username }} 持有人的身分
+                        </label>
+                        <label>你的系統管理者密碼
+                            <input type="password" name="admin_password" autocomplete="current-password" required maxlength="128">
+                        </label>
+                        <small>重新核發會使前一組驗證碼失效。</small>
+                        <button class="primary" type="submit">核發一次性驗證碼</button>
+                    </form>
+                {% endif %}
+            </section>
+        {% endif %}
     </section>
     {% endif %}
 </div>

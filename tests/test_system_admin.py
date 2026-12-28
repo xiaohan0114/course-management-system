@@ -75,6 +75,94 @@ class SystemAdminTests(unittest.TestCase):
         token = self.field(self.client.get(url), "csrf_token")
         return self.client.post(url, data=dict(DEFAULT_WEIGHTS, csrf_token=token, version=version, **weights))
 
+    def request_code(self, username):
+        visitor = app.test_client()
+        form = visitor.get("/forgot-password")
+        result = visitor.post("/forgot-password", data=dict(
+            username=username, csrf_token=self.field(form, "csrf_token")))
+        self.assertEqual(result.location, "/reset-password")
+        return visitor
+
+    def issue(self, user_id, **overrides):
+        page = self.client.get(f"/admin/accounts?selected={user_id}")
+        form = dict(csrf_token=self.field(page, "csrf_token"), verified="yes", admin_password=self.password)
+        form.update(overrides)
+        return self.client.post(f"/admin/accounts/{user_id}/reset-code", data=form)
+
+    def redeem(self, visitor, username, code, password):
+        token = self.field(visitor.get("/reset-password"), "csrf_token")
+        return visitor.post("/reset-password", data=dict(
+            username=username, code=code, csrf_token=token,
+            new_password=password, confirm_password=password))
+
+    def test_recover_and_invalidate_old_login(self):
+        old = app.test_client()
+        self.login(old, "000000002")
+        visitor = self.request_code("000000002")
+        self.assertIn("已申請重設密碼", self.client.get("/admin/accounts?selected=2").text)
+        issued = self.issue(2)
+        self.assertEqual(issued.status_code, 200)
+        self.assertIn("no-store", issued.headers["Cache-Control"])
+        code = re.search(r"[0-9A-F]{4}(?:-[0-9A-F]{4}){3}", issued.text)[0]
+        self.assertNotIn(code, visitor.get("/reset-password").text)
+        self.assertNotIn(code, self.client.get("/admin/accounts?selected=2").text)
+        self.request_code("000000002")
+        self.assertEqual(old.get("/api/auth/me").status_code, 200)
+        new = secrets.token_hex(12) + "Ty8!"
+        self.assertIn("至少", self.redeem(visitor, "000000002", code, "Ab").text)
+        self.assertEqual(self.redeem(visitor, "000000002", code, new).status_code, 303)
+        self.assertEqual(old.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.redeem(visitor, "000000002", code, self.password).status_code, 200)
+        self.assertEqual(self.login(old, "000000002").location, "/")
+        self.assertEqual(old.get("/api/auth/me").status_code, 401)
+        self.password = new
+        self.login(old, "000000002")
+        self.assertEqual(old.get("/api/auth/me").status_code, 200)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM password_resets").fetchone()[0], 0)
+
+    def test_recovery_permissions_and_form_tokens(self):
+        self.assertEqual(self.client.post("/forgot-password").status_code, 400)
+        self.assertEqual(self.client.post("/reset-password").status_code, 400)
+        self.assertEqual(self.client.post("/admin/accounts/2/reset-code").status_code, 400)
+        known = self.request_code("000000002")
+        unknown = self.request_code("000000003")
+        for visitor in [known, unknown]:
+            self.assertIn("若帳號已啟用", visitor.get("/reset-password").text)
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM password_resets").fetchone()[0], 1)
+        staff = app.test_client()
+        self.login(staff, "staff")
+        self.assertEqual(staff.post("/admin/accounts/2/reset-code").status_code, 403)
+        self.assertEqual(self.issue(2, admin_password="").status_code, 303)
+        self.assertEqual(self.issue(2, verified="").status_code, 303)
+        self.assertIsNone(self.conn.execute("SELECT digest FROM password_resets").fetchone()[0])
+
+    def test_admin_recovery_and_expiry(self):
+        visitor = self.request_code("admin")
+        self.assertEqual(self.issue(1).status_code, 303)
+        command = app.test_cli_runner().invoke(args=["issue-reset-code", "admin"])
+        self.assertEqual(command.exit_code, 0, command.output)
+        code = re.search(r"[0-9A-F]{4}(?:-[0-9A-F]{4}){3}", command.output)[0]
+        with self.conn:
+            self.conn.execute("UPDATE password_resets SET expires_at=1")
+        result = self.redeem(visitor, "admin", code, secrets.token_hex(12) + "Ax!")
+        self.assertIn("失效", result.text)
+        self.assertEqual(self.client.get("/admin/accounts").status_code, 200)
+
+    def test_reissue_attempt_limit_and_disable(self):
+        visitor = self.request_code("staff")
+        def get_code():
+            return re.search(r"[0-9A-F]{4}(?:-[0-9A-F]{4}){3}", self.issue(3).text)[0]
+        previous, current = get_code(), get_code()
+        new = secrets.token_hex(12) + "Ty8!"
+        for _ in range(5):
+            self.assertIn("失效", self.redeem(visitor, "staff", previous, new).text)
+        self.assertIn("失效", self.redeem(visitor, "staff", current, new).text)
+        current = get_code()
+        with self.conn:
+            self.conn.execute("UPDATE users SET is_active=0, session_version=session_version+1 WHERE id=3")
+        self.assertIn("失效", self.redeem(visitor, "staff", current, new).text)
+        self.assertEqual(self.issue(3).status_code, 303)
+
     def test_access_and_csrf(self):
         for username in ["staff", "000000002"]:
             client = app.test_client()

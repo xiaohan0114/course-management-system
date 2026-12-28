@@ -31,10 +31,14 @@ class PasswordResetTests(unittest.TestCase):
                               RECOVERY_TEST_SENDER=lambda email, link: self.outbox.append((email, link)))
         settings.start()
         self.addCleanup(settings.stop)
-        self.password = "ExamplePassword9"
+        self.password = secrets.token_hex(12) + "Ty9!"
         with closing(sqlite3.connect(self.path)) as conn, conn:
             conn.executescript("""
-                CREATE TABLE courses (id INTEGER PRIMARY KEY);
+                CREATE TABLE courses (
+                id INTEGER PRIMARY KEY, course_code TEXT, teacher_name TEXT, course_name TEXT,
+                credits INTEGER, class_weeks TEXT, course_type TEXT, classroom TEXT,
+                class_day TEXT, class_period TEXT, timetable_name TEXT, created_at TIMESTAMP
+            );
                 CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, name TEXT,
                     email TEXT, password_hash TEXT, role TEXT, is_active INTEGER DEFAULT 1,
                     session_version INTEGER DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -74,17 +78,18 @@ class PasswordResetTests(unittest.TestCase):
                 guest = app.test_client()
                 self.post(guest, "/password/forgot", email=email)
                 reset_token = self.token()
+                new_password = secrets.token_hex(12) + "Kw2!"
                 result = self.post(guest, "/password/reset", token=reset_token,
-                                   password="NewPassword123", confirm="NewPassword123")
+                                   password=new_password, confirm=new_password)
                 self.assertEqual(result.status_code, 303)
                 self.assertEqual(self.post(guest, "/password/reset", token=reset_token,
-                                           password="NewPassword123", confirm="NewPassword123").status_code, 400)
+                                           password=new_password, confirm=new_password).status_code, 400)
                 with client.session_transaction() as sess:
                     self.assertIn("user_id", sess)
                 self.assertEqual(client.get("/api/auth/me").status_code, 401)
                 with closing(sqlite3.connect(self.path)) as conn:
                     digest, version = conn.execute("SELECT password_hash,session_version FROM users WHERE id=?", (index,)).fetchone()
-                self.assertTrue(verify_password(digest, "NewPassword123"))
+                self.assertTrue(verify_password(digest, new_password))
                 self.assertEqual(version, 2)
 
     def test_unknown_email_csrf_and_expiry(self):
@@ -99,6 +104,52 @@ class PasswordResetTests(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as conn, conn:
             conn.execute("UPDATE recovery_tokens SET expires_at=0")
         self.assertEqual(self.post(self.client, "/password/verify", token=token).status_code, 400)
+
+    def test_code_and_email_invalidate_each_other(self):
+        for username, method in (("1", "code"), ("2", "email")):
+            with self.subTest(method=method):
+                client = app.test_client()
+                self.login(client, username)
+                email = f"both{username}@example.org"
+                self.post(client, "/password/connect", email=email, password=self.password)
+                self.assertEqual(self.post(client, "/password/verify", token=self.token()).status_code, 200)
+                guest = app.test_client()
+                self.post(guest, "/password/forgot", email=email)
+                token = self.token()
+                self.assertEqual(self.post(guest, "/forgot-password", username=username).status_code, 303)
+                issued = app.test_cli_runner().invoke(args=["issue-reset-code", username])
+                self.assertEqual(issued.exit_code, 0, issued.output)
+                code = re.search(r"[0-9A-F]{4}(?:-[0-9A-F]{4}){3}", issued.output)[0]
+                new = secrets.token_hex(12) + "Ax9!"
+
+                def by_code():
+                    return self.post(guest, "/reset-password", username=username, code=code,
+                                     new_password=new, confirm_password=new)
+
+                def by_mail():
+                    return self.post(guest, "/password/reset", token=token, password=new, confirm=new)
+
+                first, other = (by_code, by_mail) if method == "code" else (by_mail, by_code)
+                self.assertEqual(first().status_code, 303)
+                self.assertIn("失效", other().text)
+                self.assertEqual(client.get("/api/auth/me").status_code, 401)
+                with closing(sqlite3.connect(self.path)) as conn:
+                    for sql in ("SELECT count(*) FROM recovery_tokens WHERE user_id=?",
+                                "SELECT count(*) FROM password_resets WHERE user_id=?"):
+                        self.assertEqual(conn.execute(sql, (int(username),)).fetchone()[0], 0)
+
+    def test_guest_recovery_choices(self):
+        for path in ("/", "/login"):
+            self.assertIn('href="/password/forgot"', self.client.get(path).text)
+        page = self.client.get("/password/forgot")
+        self.assertIn('name="email"', page.text)
+        self.assertIn('href="/forgot-password"', page.text)
+        self.assertIn('href="/reset-password"', page.text)
+        with patch.dict(app.config, RECOVERY_BASE_URL=""):
+            page = self.client.get("/password/forgot")
+            self.assertNotIn('name="email"', page.text)
+            self.assertIn('href="/forgot-password"', page.text)
+            self.assertIn('href="/reset-password"', page.text)
 
     def test_no_delivery_without_configuration(self):
         app.config["RECOVERY_BASE_URL"] = "http://untrusted.example.org"

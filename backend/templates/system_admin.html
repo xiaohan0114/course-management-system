@@ -38,7 +38,14 @@
             <p class="notice {{ category }}" role="status">{{ message }}</p>
         {% endfor %}
         {% if error %}<p role="alert" class="notice error">{{ error }}</p>{% endif %}
-        {% if tab == 'accounts' %}
+        {% if issued_code %}
+            <section class="panel reset-result">
+                <h2>{{ recipient }} 的一次性驗證碼</h2>
+                <p>請私下交給已核對身分的本人。驗證碼 15 分鐘後失效。</p>
+                <output dir="ltr">{{ issued_code }}</output>
+                <a class="primary" href="{{ url_for('admin.accounts') }}">返回帳號清單</a>
+            </section>
+        {% elif tab == 'accounts' %}
             {% include 'admin_accounts.html' %}
         {% else %}
             {% include 'admin_rules.html' %}

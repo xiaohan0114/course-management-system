@@ -17,6 +17,7 @@ from flask.cli import with_appcontext
 
 from auth_utils import hash_password, validate_password, verify_password
 from db import get_db
+from recovery_codes import save_new_password
 from routes.account_pages import form_token, valid_form_token
 from routes.auth import get_profile
 
@@ -167,13 +168,15 @@ def send_link(db, user_id, email, purpose):
 
 @password_reset.route("/forgot", methods=["GET", "POST"])
 def forgot():
+    if not mail_settings():
+        return form("忘記密碼", message="目前無法寄送重設信。請選擇下方的管理員協助，或使用已取得的驗證碼。")
     fields = [("email", "已驗證的電子信箱", "email", "email")]
     if request.method == "GET":
         return form("忘記密碼", fields)
     email = email_address(request.form.get("email", ""))
     try:
         db = get_db()
-        if email and mail_settings() and not limit_attempt(db, ["email:" + email, "ip:" + (request.remote_addr or "")]):
+        if email and not limit_attempt(db, ["email:" + email, "ip:" + (request.remote_addr or "")]):
             row = db.execute("""SELECT a.user_id FROM recovery_addresses a JOIN users u ON u.id=a.user_id
                                 WHERE a.email=? AND u.is_active=1""", (email,)).fetchone()
             if row:
@@ -212,9 +215,7 @@ def reset():
         if not row:
             db.rollback()
             return form("重設密碼", error="連結已失效，請重新申請。"), 400
-        db.execute("""UPDATE users SET password_hash=?, session_version=session_version+1,
-                      updated_at=CURRENT_TIMESTAMP WHERE id=?""", (new_hash, row["user_id"]))
-        db.execute("DELETE FROM recovery_tokens WHERE user_id=?", (row["user_id"],))
+        save_new_password(db, row["user_id"], new_hash)
         db.commit()
     except (sqlite3.Error, OSError, ValueError):
         if "db" in locals():

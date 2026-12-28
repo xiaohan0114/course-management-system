@@ -53,6 +53,14 @@ small { display: block; font-size: 0.875rem; }
 .login :is(h2, small, button) { grid-column: 1 / -1; }
 .login h2 { margin-bottom: 0.25rem; font-size: 1rem; }
 .login small { color: var(--muted); font-size: 0.75rem; }
+.login .forgot-password {
+    grid-column: 1 / -1;
+    justify-self: end;
+    color: #17543b;
+    font-size: .9rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
 .login + nav { margin-top: 0.75rem; }
 .sidebar nav { display: grid; gap: 0.4rem; }
 .sidebar nav a {
