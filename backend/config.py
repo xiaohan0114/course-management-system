@@ -39,6 +39,9 @@ PORT = 5000
 
 DEBUG = False
 
+# Reserve room for multipart form fields around the 5 MiB course file.
+MAX_CONTENT_LENGTH = 6 * 1024 * 1024
+
 
 # ==========================================
 # 4. 課程查詢分頁設定
