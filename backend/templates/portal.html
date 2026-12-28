@@ -79,7 +79,9 @@
             {% if schedule_overview %}
                 <form method="post" action="{{ url_for('portal.new_schedule') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button class="schedule-primary-link" type="submit">新增預排課程</button>
+                    <button class="schedule-primary-link" type="submit">
+                        新增預排課表{% if draft_count %}（帶入 {{ draft_count }} 門課）{% endif %}
+                    </button>
                 </form>
             {% endif %}
         </header>
