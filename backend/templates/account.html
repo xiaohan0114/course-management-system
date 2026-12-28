@@ -11,7 +11,7 @@
         <header>
             <p class="brand">北護課程查詢系統</p>
             <h1>{{ profile.name[0] ~ "同學" if profile else title }}</h1>
-            {% if fields %}<p>訪客</p>{% endif %}
+            {% if hint %}<p>{{ hint }}</p>{% endif %}
         </header>
         {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
         {% for message in get_flashed_messages() %}
@@ -27,6 +27,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit">登出</button>
             </form>
+            <p><a href="{{ url_for('password_reset.connect') }}">驗證重設信箱</a></p>
         {% elif fields %}
             <form method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -35,13 +36,24 @@
                         <label for="{{ name }}">{{ label }}</label>
                         <input id="{{ name }}" name="{{ name }}" type="{{ type }}"
                                autocomplete="{{ autocomplete }}" maxlength="{{ maxlength }}"
-                               {% if type != 'password' %}value="{{ values.get(name, '') }}"{% endif %}
+                               {% if name == 'username' %}value="{{ values.get(name, '') }}"{% endif %}
                                required>
                     </div>
                 {% endfor %}
-                <p>學生請使用學號，管理者請使用管理帳號。</p>
-                <button type="submit">{{ title }}</button>
+                {% if request.endpoint == 'account_pages.sign_in' %}
+                    <p>學生請使用學號，管理者請使用管理帳號。</p>
+                {% endif %}
+                <button type="submit">{{ submit_label or title }}</button>
             </form>
+            <nav class="account-links">
+                <a href="{{ url_for('password_reset.forgot') }}">{{ '忘記密碼？' if request.endpoint == 'account_pages.sign_in' else '用信箱重設' }}</a>
+                {% if request.endpoint == 'account_pages.forgot_password' %}
+                    <a href="{{ url_for('account_pages.reset') }}">已有驗證碼</a>
+                {% elif request.endpoint == 'account_pages.reset' %}
+                    <a href="{{ url_for('account_pages.forgot_password') }}">重新申請</a>
+                {% endif %}
+                <a href="{{ url_for('portal.search') }}">返回課程查詢</a>
+            </nav>
         {% elif retry_url %}
             <a href="{{ retry_url }}">重新開啟頁面</a>
         {% endif %}

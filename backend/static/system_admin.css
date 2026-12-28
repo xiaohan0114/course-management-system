@@ -69,3 +69,16 @@ dialog p { margin: 18px 0; }
     .actions { gap: 8px; }
     .actions > * { padding-inline: 14px; }
 }
+
+.reset-panel { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.reset-panel p, .reset-result p { margin-top: 10px; color: var(--muted); }
+.reset-result { max-width: 520px; }
+.reset-result output {
+    display: block;
+    margin: 20px 0;
+    padding: 14px 8px;
+    text-align: center;
+    background: var(--soft);
+    font: bold clamp(.95rem, 4vw, 1.4rem) monospace;
+    user-select: all;
+}
