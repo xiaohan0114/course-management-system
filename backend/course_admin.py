@@ -109,7 +109,7 @@ def normalize_code(code):
     return code.zfill(4) if code.isdigit() else code
 
 
-def clean_course(data, original=None):
+def clean_course(data, original=None, *, auto_code=False):
     row = {key: str(data[key] if data.get(key) is not None else "").strip() for key in COLUMNS}
     row["semester"] = row["semester"].replace("-", "")
     row["course_code"] = normalize_code(row["course_code"])
@@ -119,7 +119,7 @@ def clean_course(data, original=None):
             errors[key] = "此欄必填。"
         elif len(value) > 100 or any(ord(c) < 32 for c in value):
             errors[key] = "請輸入 100 字以內的單行內容。"
-    if bool(row["full_course_code"]) != bool(row["class_group"]):
+    if not auto_code and bool(row["full_course_code"]) != bool(row["class_group"]):
         errors["class_group" if row["full_course_code"] else "full_course_code"] = "請一併填寫科目全碼與上課班組。"
     if not re.fullmatch("[0-9]{3}[12]", row["semester"]):
         errors["semester"] = "請輸入學期代碼，例如 1151 或 115-1。"
@@ -205,13 +205,34 @@ class OfferingIndex:
         self.exact = {}
         self.legacy = {}
         self.unidentified = {}
+        self.full_codes = set()
+        self.groups = {}
         for row in rows:
             offering = offering_info(row)
+            self.full_codes.add(offering["full_course_code"].strip())
+            self.groups[row["id"]] = offering["class_group"].strip().upper()
             self.exact.setdefault(course_key(offering), []).append(row["id"])
             fallback = course_key(offering, legacy=True)
             self.legacy.setdefault(fallback, []).append(row["id"])
             if not offering["full_course_code"]:
                 self.unidentified.setdefault(fallback, []).append(row["id"])
+
+    def next_full_code(self, semester):
+        """Allocate under the same BEGIN IMMEDIATE lock as the offering insert."""
+        for serial in range(1, 10**10):
+            code = f"{semester}{serial:010d}"
+            if code not in self.full_codes:
+                self.full_codes.add(code)
+                return code
+        raise ValueError("本學期的科目全碼已用完。")
+
+    def manual_matches(self, row):
+        # Generated IDs differ even for duplicate submissions. Compare the original fields.
+        matches = self.legacy.get(course_key(row, legacy=True), [])
+        group = row["class_group"].upper()
+        if not group:
+            return matches
+        return [cid for cid in matches if not self.groups[cid] or self.groups[cid] == group]
 
     def matches(self, row):
         if row["full_course_code"] and row["class_group"]:

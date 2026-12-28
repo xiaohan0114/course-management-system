@@ -138,6 +138,36 @@ class ManagementTests(unittest.TestCase):
         self.post(path, version=2, confirm="yes")
         self.assertEqual(self.client.get("/api/courses/1").status_code, 200)
 
+    def test_automatic_full_code_on_create_only(self):
+        self.manager()
+        form = self.client.get("/manager/courses?mode=new").text
+        self.assertIn("儲存時自動產生", form)
+        self.assertNotIn('name="full_course_code"', form)
+        row = dict(self.row, course_code="6767", class_period=["5", "6"])
+        self.assertEqual(self.post("courses?mode=new", **row).status_code, 303)
+        first = self.client.get("/api/courses/1").json["data"]["full_course_code"]
+        self.assertRegex(first, r"^1151[0-9]{10}$")
+        other = dict(row, class_day="3", class_group="A0", full_course_code=first)
+        self.assertEqual(self.post("courses?mode=new", **other).status_code, 303)
+        second = self.client.get("/api/courses/2").json["data"]["full_course_code"]
+        self.assertRegex(second, r"^1151[0-9]{10}$")
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.post("courses?mode=new", **dict(row, class_period=["6", "5"])).status_code, 422)
+        edit = dict(row, version=1, course_name="改名", full_course_code=second)
+        self.assertEqual(self.post("courses?mode=edit&selected=1", **edit).status_code, 303)
+        self.assertEqual(self.client.get("/api/courses/1").json["data"]["full_course_code"], first)
+        self.assertIn(first, self.client.get("/manager/courses?q=" + first).text)
+
+    def test_generated_code_skips_unpublished_school_code(self):
+        self.manager()
+        school = dict(self.row, full_course_code="11510000000001", class_group="A0")
+        token = self.field(self.upload(school), "token")
+        self.post("import/confirm", action="confirm", token=token)
+        self.post("courses?mode=visibility&selected=1", version=1, confirm="yes")
+        other = dict(self.row, course_code="T102", class_group="B0")
+        self.assertEqual(self.post("courses?mode=new", **other).status_code, 303)
+        self.assertEqual(self.client.get("/api/courses/2").json["data"]["full_course_code"], "11510000000002")
+
     def test_independent_offerings_and_reschedule(self):
         self.manager()
         first = dict(self.row, full_course_code="TEST101", class_group="A0", class_period="5-6")
@@ -199,7 +229,8 @@ class ManagementTests(unittest.TestCase):
     def test_legacy_template_keeps_school_identifiers(self):
         self.manager()
         school = dict(self.row, full_course_code="FULL101", class_group="A0", class_period="5,6")
-        self.assertEqual(self.post("courses?mode=new", **school).status_code, 303)
+        token = self.field(self.upload(school), "token")
+        self.assertEqual(self.post("import/confirm", action="confirm", token=token).status_code, 303)
         legacy = dict(self.row, class_period="5-6", course_name="Edited")
         self.assertEqual(self.post("courses?mode=new", **legacy).status_code, 422)
         token = self.field(self.upload(legacy), "token")

@@ -129,12 +129,14 @@
                         </div>
                         <small>儲存後學期、課號與班別會鎖定。變更原開班的時間時，請選取該筆編輯。</small>
                     {% endif %}
-                    {% if mode=='new' or errors.get('full_course_code') or errors.get('class_group') %}
+                    {% if mode=='new' %}
                         <div class="pair">
-                            {{ field('full_course_code','科目全碼','請填寫完整課號') }}
-                            {{ field('class_group','上課班組','例如 A0') }}
+                            <label class="field">科目全碼
+                                <input type="text" value="儲存時自動產生" readonly aria-describedby="code-note">
+                            </label>
+                            {{ field('class_group','上課班組','選填，留空時沿用班別') }}
                         </div>
-                        <small>學校課程請同時填寫科目全碼與上課班組。兩欄均留空時，系統會以科目代碼及班別比對。</small>
+                        <small id="code-note">每筆開班會取得專屬的 14 碼數字，儲存後可在課程清單查看。</small>
                     {% endif %}
                     {{ field('course_name','課程名稱','請輸入課名',true) }}
                     <div class="trio">
