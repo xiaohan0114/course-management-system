@@ -69,6 +69,7 @@
 .rec-score small { display: block; overflow-wrap: anywhere; }
 .rec-score li { padding-bottom: .4rem; font-weight: 650; }
 .rec-actions { flex-direction: column; justify-content: center; }
+.rec-conflict-alert { color: #b4232d; font-size: .9rem; }
 .rec-actions .schedule-button { font-size: .9rem; min-height: 2.25rem; }
 .rec-actions .schedule-feedback:empty, .rec-title .favorite-feedback:empty { display: none; }
 .rec-list .empty { text-align: center; padding: 3rem 1rem; }

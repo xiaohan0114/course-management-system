@@ -6,6 +6,10 @@
         <ul>{% for name in conflicts %}<li>{{ name }}</li>{% endfor %}</ul>
         <form method="post" action="{{ url_for('portal.update_list', kind='schedule', course_id=pending_course.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            {% if comparison_record and comparison_record != '0' %}
+                <input type="hidden" name="return_to" value="recommendations">
+                <input type="hidden" name="comparison_record" value="{{ comparison_record }}">
+            {% endif %}
             <input type="hidden" name="confirm_conflict" value="{{ confirmation }}">
             <button type="submit" name="action" value="add">確認加入</button>
             <a href="{{ url_for('portal.edit_schedule') }}">取消</a>

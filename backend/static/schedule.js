@@ -16,8 +16,11 @@ let latestScheduledIds;
 let pendingScheduleForm;
 
 function confirmConflict(courseName, conflicts) {
-    conflictDialog.querySelector("#conflict-message").textContent =
-        courseName + "與以下預排課程衝堂。確認後會保留原課程，並加入這門課。";
+    const message = courseName + "與以下課程衝堂。仍要加入預排嗎？";
+    if (!conflictDialog?.showModal) {
+        return window.confirm([message, ...conflicts].join("\n"));
+    }
+    conflictDialog.querySelector("#conflict-message").textContent = message;
     const items = conflicts.map((name) => {
         const item = document.createElement("li");
         item.textContent = name;
@@ -155,12 +158,16 @@ scheduleArea.addEventListener("submit", async (event) => {
     if (!form.matches(".schedule-form")) return;
 
     event.preventDefault();
-    if (scheduleArea.getAttribute("aria-busy") === "true") return;
+    const feedback = form.querySelector(".schedule-feedback");
+    if (scheduleArea.getAttribute("aria-busy") === "true") {
+        if (feedback) feedback.textContent = "上一門課仍在處理中，請稍後再點一次。";
+        return;
+    }
 
     const button = form.querySelector("button");
     const action = button.value;
     const fromPreview = schedulePreview?.contains(form);
-    const status = form.querySelector(".schedule-feedback") || (slotDialog?.contains(form) ? slotStatus : plannerStatus);
+    const status = feedback || (slotDialog?.contains(form) ? slotStatus : plannerStatus);
     scheduleArea.setAttribute("aria-busy", "true");
     button.setAttribute("aria-disabled", "true");
     status.classList.remove("error");
@@ -180,6 +187,7 @@ scheduleArea.addEventListener("submit", async (event) => {
         let [response, result] = await update();
         while (response.status === 409 && result.confirmation) {
             if (!await confirmConflict(form.dataset.courseName, result.conflicts)) {
+                if (feedback) feedback.textContent = "已取消，這門課未加入預排。";
                 return;
             }
             body.set("confirm_conflict", result.confirmation);

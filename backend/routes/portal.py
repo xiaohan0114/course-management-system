@@ -12,7 +12,7 @@ from werkzeug.datastructures import MultiDict
 from course_metadata import COURSE_TYPES, CONTENT_TYPES, DIVISIONS, get_course_metadata, matching_course_ids
 from course_progress import mark_course_progress
 from course_times import PERIOD_TIMES, meeting_weeks, schedule_conflicts, scheduled_periods, weeks_overlap
-from recommendations import recommendation_page
+from recommendations import comparison_records, recommendation_page
 from db import get_db
 from routes.account_pages import STAFF_HOME, form_token, valid_form_token
 from routes.auth import get_profile, login_account, logout
@@ -658,10 +658,38 @@ def schedule_slot(day, period):
     )
 
 
+def list_conflicts(db, course, rows, comparison):
+    baseline = {row["id"]: row for row in rows}
+    sources = dict.fromkeys(baseline, "預排草稿")
+    if comparison != "0":
+        records = comparison_records(db, g.student["id"], record_id=comparison)
+        if comparison in records:
+            name, compared = records[comparison]
+            for row in compared:
+                baseline.setdefault(row["id"], row)
+                sources.setdefault(row["id"], f"比對課表「{name}」")
+
+    conflicts = schedule_conflicts(course, baseline.values())
+    labels = []
+    for saved in conflicts:
+        overlap = sorted(scheduled_periods(course) & scheduled_periods(saved))
+        periods = "、".join(map(str, overlap))
+        labels.append(
+            f'{saved["course_name"]}・{saved["timetable_name"]}'
+            f'（星期{DAYS[course["class_day"]]}第 {periods} 節，{sources[saved["id"]]}）'
+        )
+    return labels, ",".join(str(cid) for cid in sorted(saved["id"] for saved in conflicts))
+
+
 @portal.post("/<any(favorites,schedule):kind>/<int:course_id>")
 def update_list(kind, course_id):
     db = lists_db()
     action = request.form.get("action")
+    comparison = "0"
+    if kind == "schedule" and action == "add" and request.form.get("return_to") == "recommendations":
+        comparison = request.form.get("comparison_record", "0")
+        if comparison != "0":
+            schedule_records_db()
     with db:
         if action == "add":
             if kind == "schedule":
@@ -678,14 +706,12 @@ def update_list(kind, course_id):
             if kind == "schedule":
                 rows = saved_courses("schedule")
                 if not any(saved["id"] == course_id for saved in rows):
-                    conflicts = schedule_conflicts(course, rows)
-                    confirmation = ",".join(str(cid) for cid in sorted(saved["id"] for saved in conflicts))
-                    if conflicts and request.form.get("confirm_conflict") != confirmation:
-                        labels = [f'{saved["course_name"]}・{saved["timetable_name"]}' for saved in conflicts]
+                    labels, confirmation = list_conflicts(db, course, rows, comparison)
+                    if labels and request.form.get("confirm_conflict") != confirmation:
                         if g.list_json:
                             return jsonify(conflicts=labels, confirmation=confirmation), 409
                         return render_schedule(rows, pending_course=course, conflicts=labels,
-                                               confirmation=confirmation), 409
+                                               confirmation=confirmation, comparison_record=comparison), 409
             db.execute("""
                 INSERT INTO student_course_lists (user_id, course_id, kind) VALUES (?, ?, ?)
                 ON CONFLICT (user_id, course_id, kind) DO NOTHING

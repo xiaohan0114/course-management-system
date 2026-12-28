@@ -302,6 +302,36 @@ def rank_courses(courses, profile, completed, prefs, draft, days, rules, weights
     return candidates, active
 
 
+def comparison_records(db, user_id, catalog=None, record_id=None):
+    """Only compare this student's saved meetings that still match the published timetable."""
+    records = {}
+    sql = "SELECT id, name, courses FROM schedule_records WHERE user_id = ?"
+    params = (user_id,)
+    if record_id is not None:
+        sql += " AND id = ?"
+        params += (record_id,)
+    for record in db.execute(sql, params):
+        try:
+            saved = json.loads(record["courses"])
+            if catalog is None and saved:
+                # On add, only load meetings in the selected record while holding the write lock.
+                ids = [item["id"] for item in saved]
+                placeholders = ",".join("?" for _ in ids)
+                catalog = {row["id"]: row for row in db.execute(
+                    f"SELECT * FROM published_courses WHERE id IN ({placeholders})", ids
+                )}
+            if not saved or any(item["id"] not in catalog or
+                                any(item[key] != catalog[item["id"]][key] for key in
+                                    ("course_code", "timetable_name", "class_day", "class_period", "class_weeks"))
+                                for item in saved):
+                continue
+            records[str(record["id"])] = record["name"], [catalog[item["id"]] for item in saved]
+        except (TypeError, KeyError, ValueError):
+            flash("一份已儲存的課表無法讀取，請重新儲存後再比對。", "error")
+
+    return records
+
+
 def recommendation_page(*, student, render, categories, drafts, records_db, favorite_ids, days, time_ranges):
     db = records_db
     term_label = f"{TERM[:3]} 學年度第 {TERM[3]} 學期"
@@ -313,19 +343,7 @@ def recommendation_page(*, student, render, categories, drafts, records_db, favo
     options = tuple(dict.fromkeys((*categories, *CONTENT_TYPES, *programs)))
     rows = [dict(row) for row in db.execute("SELECT * FROM published_courses")]
     catalog = {row["id"]: row for row in rows}
-    records = {}
-    for record in db.execute("SELECT id, name, courses FROM schedule_records WHERE user_id = ?",
-                             (student["id"],)):
-        try:
-            saved = json.loads(record["courses"])
-            if not saved or any(item["id"] not in catalog or
-                                any(item[key] != catalog[item["id"]][key] for key in
-                                    ("course_code", "timetable_name", "class_day", "class_period", "class_weeks"))
-                                for item in saved):
-                continue
-            records[str(record["id"])] = record["name"], saved
-        except (TypeError, KeyError, ValueError):
-            flash("一份已儲存的課表無法讀取，請重新儲存後再比對。", "error")
+    records = comparison_records(db, student["id"], catalog)
 
     prefs = preferences(db, student["id"], records, options, days)
     if prefs is None:
