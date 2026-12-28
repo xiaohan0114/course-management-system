@@ -18,7 +18,6 @@
     </a>
     <div class="account">
         <span>{{ admin.username }}</span>
-        <a href="{{ url_for('password_reset.connect') }}">驗證重設信箱</a>
         <form method="post" action="{{ url_for('portal.sign_out') }}">
             {{ token() }}<button type="submit" class="logout">登出</button>
         </form>

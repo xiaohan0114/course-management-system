@@ -69,11 +69,10 @@ def issue_code(db, user_id, actor=None):
 
 
 def reset_password(db, username, code, password, confirmation):
-    if len(code) > 24 or len(username) > 50:
+    if len(username) > 50:
         return INVALID_CODE
-    code = code.strip().replace("-", "").replace(" ", "").upper()
-    if not re.fullmatch(r"[A-F0-9]{16}", code):
-        return INVALID_CODE
+    code = code.strip().replace("-", "").replace(" ", "").upper() if len(code) <= 24 else ""
+    well_formed = re.fullmatch(r"[A-F0-9]{16}", code) is not None
     if password != confirmation:
         return "兩次輸入的新密碼不一致，請重新輸入。"
     if len(password) < 8:
@@ -93,7 +92,7 @@ def reset_password(db, username, code, password, confirmation):
         """, (username, int(time.time()), MAX_ATTEMPTS)).fetchone()
         if not row:
             return INVALID_CODE
-        if not secrets.compare_digest(row["digest"], code_digest(code)):
+        if not well_formed or not secrets.compare_digest(row["digest"], code_digest(code)):
             db.execute("UPDATE password_resets SET attempts=attempts+1 WHERE user_id=?", (row["id"],))
             return INVALID_CODE
         if verify_password(row["password_hash"], password):
@@ -103,12 +102,12 @@ def reset_password(db, username, code, password, confirmation):
 
 
 def save_new_password(db, user_id, password_hash):
-    """Consume both kinds of proof in the same write transaction as the new password."""
+    """Invalidate existing sessions and recovery credentials in the password transaction."""
     db.execute("""
         UPDATE users SET password_hash=?, updated_at=CURRENT_TIMESTAMP,
             session_version=session_version+1 WHERE id=?
     """, (password_hash, user_id))
-    # Email tables require the optional init-password-reset command. Codes are created lazily.
+    # Older installations may still have outstanding recovery tokens.
     tables = {r[0] for r in db.execute("""
         SELECT name FROM sqlite_master WHERE type='table' AND name IN ('password_resets','recovery_tokens')
     """)}

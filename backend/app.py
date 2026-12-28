@@ -14,7 +14,7 @@ from routes.system_admin import admin
 from course_admin import create_course_manager, create_system_admin
 from student_accounts import create_student
 from recovery_codes import issue_reset_code
-from password_reset import password_reset, init_password_reset
+from password_reset import password_reset
 
 # ==========================================
 # 1. 建立 Flask 應用程式
@@ -48,7 +48,6 @@ app.register_blueprint(portal)
 app.register_blueprint(management)
 app.register_blueprint(admin)
 app.register_blueprint(password_reset)
-app.cli.add_command(init_password_reset)
 app.cli.add_command(issue_reset_code)
 app.cli.add_command(create_system_admin)
 app.cli.add_command(create_course_manager)

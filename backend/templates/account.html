@@ -27,7 +27,6 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit">登出</button>
             </form>
-            <p><a href="{{ url_for('password_reset.connect') }}">驗證重設信箱</a></p>
         {% elif fields %}
             <form method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -46,7 +45,7 @@
                 <button type="submit">{{ submit_label or title }}</button>
             </form>
             <nav class="account-links">
-                <a href="{{ url_for('password_reset.forgot') }}">{{ '忘記密碼？' if request.endpoint == 'account_pages.sign_in' else '用信箱重設' }}</a>
+                {% if request.endpoint == 'account_pages.sign_in' %}<a href="{{ url_for('account_pages.forgot_password') }}">忘記密碼？</a>{% endif %}
                 {% if request.endpoint == 'account_pages.forgot_password' %}
                     <a href="{{ url_for('account_pages.reset') }}">已有驗證碼</a>
                 {% elif request.endpoint == 'account_pages.reset' %}
