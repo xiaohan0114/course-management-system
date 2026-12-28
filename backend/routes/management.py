@@ -37,7 +37,6 @@ def manager_only():
     if g.manager.get("role") != "course_manager":
         abort(403)
     if request.method == "POST":
-        request.max_content_length = 6 * 1024 * 1024
         if not valid_form_token():
             abort(400)
 

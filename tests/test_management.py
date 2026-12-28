@@ -85,6 +85,27 @@ class ManagementTests(unittest.TestCase):
         self.client.post("/student-logout", data=dict(csrf_token=self.csrf))
         self.assertEqual(self.client.get("/manager/import").status_code, 303)
 
+    def test_create_with_read_only_request_limit(self):
+        # Older Flask releases expose this property without a setter.
+        class ReadOnlyRequest(app.request_class):
+            @property
+            def max_content_length(self):
+                return app.config["MAX_CONTENT_LENGTH"]
+
+        self.manager()
+        with patch.object(app, "request_class", ReadOnlyRequest):
+            response = self.post("courses?mode=new", **self.row)
+            self.assertEqual(response.status_code, 303)
+            self.assertIn("已新增開班", self.client.get(response.location).text)
+            self.assertEqual(self.post("courses?mode=new", **self.row).status_code, 422)
+
+    def test_import_rejects_oversized_request(self):
+        self.manager()
+        upload = (io.BytesIO(b"x" * (6 * 1024 * 1024)), "large.csv")
+        response = self.client.post("/manager/import", data=dict(file=upload, csrf_token=self.csrf),
+                                    follow_redirects=True)
+        self.assertIn("檔案太大", response.text)
+
     def test_offering_dropdowns(self):
         self.manager()
         form = self.client.get("/manager/courses?mode=new").text
