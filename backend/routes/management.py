@@ -194,23 +194,30 @@ def save_course():
         elif mode in ("new", "edit"):
             if current:
                 data.update({field: current[field] for field in IDENTITY})
+            else:
+                # Only the school import accepts externally assigned full codes.
+                data["full_course_code"] = ""
             periods = request.form.getlist("class_period")
             data["class_period"] = ",".join(periods)
             if current and periods == list(map(str, sorted(scheduled_periods(current)))):
                 # Keep repeated periods in legacy records when editing another field.
                 data["class_period"] = current["class_period"]
-            course, errors = clean_course(data, current)
+            course, errors = clean_course(data, current, auto_code=current is None)
             category = course["course_type"]
             if category and category not in COURSE_TYPES and (not current or category != current["course_type"]):
                 errors["course_type"] = "請選擇有效的課別。"
             if not errors:
-                matches = course_index(db).matches(course)
+                index = course_index(db)
+                matches = index.manual_matches(course)
                 if current:
                     matches = [cid for cid in matches if cid != current["id"]]
                 if matches:
                     errors["class_period"] = "相同學期、課號、班組、星期及節次已有開班，請選擇其他時段。"
             if errors:
                 return course_page(data, errors), 422
+            if not current:
+                course["full_course_code"] = index.next_full_code(course["semester"])
+                course["class_group"] = course["class_group"] or course["timetable_name"]
             cid = write_offering(db, course, selected if current else None)
             previous = current
             current = selected_course(cid)
