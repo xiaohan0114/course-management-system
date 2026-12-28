@@ -117,7 +117,10 @@
             <div class="rec-actions">
                 {{ course_detail_link(course, {'source': 'recommendations', 'page': page}, compact=true) }}
                 {% if item.can_schedule %}
-                    {{ schedule_control(course, false, csrf_token, show_feedback=true, results_url=url_for('portal.recommendations', page=page, _anchor='rec-results')) }}
+                    {% if item.free is sameas false %}
+                        <strong class="rec-conflict-alert">時段衝堂，加入前請確認</strong>
+                    {% endif %}
+                    {{ schedule_control(course, false, csrf_token, show_feedback=true, comparison_record=prefs.record, results_url=url_for('portal.recommendations', page=page, _anchor='rec-results')) }}
                 {% endif %}
             </div>
         </article>

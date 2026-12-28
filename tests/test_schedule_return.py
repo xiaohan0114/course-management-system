@@ -1,4 +1,5 @@
 """Saving a schedule establishes the baseline for the planner's return link."""
+from contextlib import closing
 import os
 import re
 import sqlite3
@@ -16,6 +17,7 @@ os.environ.setdefault("SECRET_KEY", os.urandom(32).hex())
 
 import db
 from app import app
+from recommendations import TERM
 from routes import portal
 
 
@@ -66,6 +68,62 @@ class ScheduleReturnTests(unittest.TestCase):
         result = self.client.post("/schedule/records", data=dict(name=name, csrf_token=self.csrf))
         self.assertEqual(result.status_code, 303)
         return result.location
+
+    def add_recommended(self, course_id, **fields):
+        return self.client.post(
+            f"/schedule/{course_id}",
+            data=dict(action="add", csrf_token=self.csrf, return_to="recommendations", **fields),
+            headers={"Accept": "application/json"},
+        )
+
+    def test_recommendation_checks_latest_draft_before_adding(self):
+        self.overlap_courses()
+        # Both buttons were rendered before the first addition.
+        page = self.client.get("/recommendations").text
+        self.assertIn('id="course-1"', page)
+        self.assertIn('id="course-3"', page)
+        self.assertEqual(self.add_recommended(1).status_code, 200)
+        self.assertIn("時段衝堂，加入前請確認", self.client.get("/recommendations").text)
+        warning = self.add_recommended(3)
+        self.assertEqual(warning.status_code, 409)
+        self.assertIn("測試課程", warning.json["conflicts"][0])
+        self.assertIn("星期一第 6 節", warning.json["conflicts"][0])
+        # Cancelling leaves the candidate available.
+        self.assertIn('id="course-3"', self.client.get("/recommendations").text)
+        confirmed = self.add_recommended(3, confirm_conflict=warning.json["confirmation"])
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertEqual(confirmed.json["scheduled_ids"], [1, 3])
+        self.assertIn("衝堂", confirmed.json["preview"])
+
+    def overlap_courses(self):
+        with closing(sqlite3.connect(db.DB_PATH)) as connection, connection:
+            connection.execute("UPDATE courses SET class_day='1', class_period='6,7' WHERE id=3")
+
+    def test_recommendation_allows_separate_weeks_in_same_slot(self):
+        self.overlap_courses()
+        with closing(sqlite3.connect(db.DB_PATH)) as connection, connection:
+            connection.execute("UPDATE courses SET class_weeks='第1~9週' WHERE id=1")
+            connection.execute("UPDATE courses SET class_weeks='第10~18週' WHERE id=3")
+        self.assertEqual(self.add_recommended(1).status_code, 200)
+        self.assertEqual(self.add_recommended(3).status_code, 200)
+
+    def test_recommendation_checks_selected_record_without_copying_it(self):
+        self.overlap_courses()
+        self.change(1)
+        self.save("比對課表")
+        self.change(1, "remove")
+        self.client.post("/recommendations", data=dict(
+            csrf_token=self.csrf, term=TERM, record="1", start=1, end=14))
+        page = self.client.get("/recommendations").text
+        self.assertIn('name="comparison_record" value="1"', page)
+        warning = self.add_recommended(3, comparison_record="1")
+        self.assertEqual(warning.status_code, 409)
+        self.assertIn("比對課表", warning.json["conflicts"][0])
+        confirmed = self.add_recommended(3, comparison_record="1",
+                                         confirm_conflict=warning.json["confirmation"])
+        self.assertEqual(confirmed.json["scheduled_ids"], [3])
+        self.sign_in(2)
+        self.assertEqual(self.add_recommended(3, comparison_record="1").status_code, 200)
 
     def test_add_remove_and_revert(self):
         self.assertNotIn("data-unsaved", self.client.get("/schedule/edit").text)
